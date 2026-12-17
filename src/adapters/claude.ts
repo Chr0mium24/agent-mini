@@ -433,7 +433,14 @@ export const createClaude: CreateAdapter = (host: AdapterHost): Adapter => {
     const effort = EFFORTS.includes(req.effort as Effort) ? (req.effort as Effort) : defEffort;
     // 输入走 stream-json：一条 user 消息，图片块在前、文字在后（和桌面 App 一样）
     const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
-      '--permission-mode', permissionMode, '--append-system-prompt', SYS, '--model', model, '--effort', effort];
+      '--permission-mode', permissionMode, '--append-system-prompt', req.panel ? `${SYS}\n\n${req.panel.instructions}` : SYS,
+      '--model', model, '--effort', effort];
+    // 面板：这一轮的 MCP 服务（HTTP，口令在地址里）+ 让它的工具不用逐个批准。没有 --strict-mcp-config：用户自己配的 MCP 照旧能用
+    if (req.panel) {
+      const { name, url, tools } = req.panel;
+      args.push('--mcp-config', JSON.stringify({ mcpServers: { [name]: { type: 'http', url } } }),
+        '--allowedTools', tools.map((t) => `mcp__${name}__${t}`).join(','));
+    }
     // ultracode（转盘拖过圆心变紫）：每条消息都是新起的进程，用 --settings 明说开还是关（接着聊时上一轮开过也能关回来）。
     // 不能靠消息里写 ultracode 这个词：-p 下不认；也不用 --effort ultracode：那会把强度改成 xhigh
     args.push('--settings', JSON.stringify({ ultracode: !!req.ultra }));
@@ -535,7 +542,7 @@ export const createClaude: CreateAdapter = (host: AdapterHost): Adapter => {
   return {
     id: 'claude',
     name: 'Claude Code',
-    caps: { quota: true, compact: true, ultra: true },
+    caps: { quota: true, compact: true, ultra: true, panels: true },
     available: () => bin() !== null,
     models: async (): Promise<ModelInfo> => ({ models: MODELS, def: { model: defModel, effort: defEffort } }),
     list,

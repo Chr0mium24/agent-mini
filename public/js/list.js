@@ -2,7 +2,7 @@
 import { KB, PER_GROUP, RM, S, isDesk, listShown } from './state.js';
 import { $, $$, anim, esc, setHTML, tilde } from './util.js';
 import { api } from './api.js';
-import { BN, mergeBackends } from './backends.js';
+import { BN, iconHTML, mergeBackends } from './backends.js';
 import { applyBk } from './bkswitch.js';
 import { renderInput } from './composer.js';
 import { go } from './route.js';
@@ -14,12 +14,13 @@ import { closeViewer } from './viewer.js';
 import { renderOpts } from './opts.js';
 import { swFresh } from './switcher.js';
 import { SH } from './share.js';
+import { leavePanels } from './panel/index.js';
 
 // 离开时它已经不在跑 = 结果看到了（电脑上跑的、推送断了靠轮询切回空闲的，都收不到 end）
 export function leaveCur() { const c = S.cur; if (c && c.id && !c.running && !c.ext) S.seenEnd.add(c.id); }
 export function showList() {
   SH.dotId = null;   // 再进同一个会话也重新查一遍有没有分享出去的链接
-  leaveCur(); closeStream(); hideQuota(); closeViewer(true); S.cur = null;
+  leaveCur(); closeStream(); hideQuota(); closeViewer(true); S.cur = null; leavePanels();
   $('#chat').hidden = true; $('#list').hidden = false;
   document.title = BN();
   if (S.list) renderList();
@@ -66,12 +67,27 @@ function itemHTML(x, showGroup, recent) {
 // 折叠的组底下压着一摞纸：越多越厚
 function stackHTML(n) { const k = n >= 10 ? 3 : n >= 2 ? 2 : 1; return `<div class="stk" style="height:${k * 5 + 1}px">${'<i></i>'.repeat(k)}</div>`; }
 const REC = '/recent';   // 「最近」在 collapsed 里的键；带斜杠，不会和文件夹名撞
+// 混合模式的行：行首带后端图标（落地前透明），行尾写文件夹名
+function mixItemHTML(x) {
+  const cls = S.cur && S.cur.id === x.id ? ' on' : '';
+  return `<a class="it mixc${cls}" href="#/s/${x.id}" data-b="${esc(x.b)}" title="${esc(x.t)}"><span class="bic" data-b="${esc(x.b)}">${iconHTML(x.b)}</span><div class="t"><span${x.r ? ' class="shim"' : ''}>${esc(x.t)}</span>${hasDraft(x.id) ? '<svg class="dr" width="13" height="13"><use href="#i-pen"/></svg>' : ''}${S.unread.has(x.id) && !x.r ? '<i class="dot"></i>' : ''}</div><em class="wk">${esc(wsOf(x))}</em></a>`;
+}
 export function renderList() {
   const box = $('#groups'); const q = $('#q').value.trim().toLowerCase();
-  const items = ((S.list && S.list.items) || []).filter(ofBk);
+  if (S.mix && S.backends.length < 2) S.mix = false;
+  const all = (S.list && S.list.items) || [];
+  const items = S.mix ? all : all.filter(ofBk);
   if (q) {
     const hit = items.filter((x) => x.t.toLowerCase().includes(q) || x.g.toLowerCase().includes(q)).slice(0, 150);
-    setHTML(box, hit.length ? hit.map((x) => itemHTML(x, true)).join('') : '<div class="empty">没有</div>');
+    setHTML(box, hit.length ? hit.map((x) => (S.mix ? mixItemHTML(x) : itemHTML(x, true))).join('') : '<div class="empty">没有</div>');
+    markKb();
+    return;
+  }
+  if (S.mix) {
+    const list = items.slice().sort((a, b) => b.m - a.m).slice(0, 300);
+    let h = `<div class="grp mixh"><span><b>全部会话</b></span><span><i>${list.length}</i></span></div>`;
+    h += list.map(mixItemHTML).join('') || '<div class="empty">还没有会话</div>';
+    setHTML(box, h);
     markKb();
     return;
   }
@@ -160,7 +176,8 @@ export function initList() {
     if (gn) { e.stopPropagation(); go('#/n/' + (gn.dataset.cwd === '~' ? '~' : encodeURIComponent(gn.dataset.cwd))); return; }
     const g = e.target.closest('.grp'); const more = e.target.closest('.more'); const it = e.target.closest('.it');
     if (it && (e.metaKey || e.ctrlKey || e.shiftKey || e.button)) return; // Cmd/Ctrl 点 = 新标签页打开，照浏览器默认
-    if (g) toggleGroup(g);
+    if (g && !g.classList.contains('mixh')) toggleGroup(g);
+    else if (g) return;
     else if (more) { S.showAll[more.dataset.more] = 1; renderList(); }
     else if (it) { e.preventDefault(); go(it.getAttribute('href'), it); }
   });

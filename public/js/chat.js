@@ -24,6 +24,7 @@ import { saveUnread } from './notify.js';
 import { shotReply } from './export-image.js';
 import { openViewer } from './viewer.js';
 import { retrySend } from './send.js';
+import { leavePanels, openPanels, panelsRecheck } from './panel/index.js';
 
 export function openChat(id, cwd) {
   if (S.cur && S.cur.id !== id) leaveCur();
@@ -54,7 +55,7 @@ export function openChat(id, cwd) {
   if (!id) { $('#ttl').textContent = tilde(cwd); }
   if (id && S.unread.delete(id)) saveUnread();
   renderChat(true);
-  if (id) { refreshChat(true); openStream(id); } else openStream(null);
+  if (id) { openPanels(id, S.cur.b); refreshChat(true); openStream(id); } else { leavePanels(); openStream(null); }
   if (isDesk()) { if (S.list) renderList(); else loadList(); }
   if (KB) requestAnimationFrame(() => { if (!$('#chat').hidden && document.activeElement !== $('#q')) $('#inp').focus({ preventScroll: true }); });
 }
@@ -69,6 +70,7 @@ export async function refreshChat(scrollEnd) {
   clearTimeout(cur.extTimer);
   if (cur.ext) cur.extTimer = setTimeout(() => { if (S.cur === cur) refreshChat(); }, 8000);
   if (j.b && j.b !== cur.b) { cur.b = j.b; setBk(j.b, true); cur.sel = selFor(cur.id); }
+  panelsRecheck();   // 后端确定了：面板的按钮该不该显示按它的 caps
   if (j.quota) setQuota(cur.b, j.quota);
   if (j.running) { cur.running = true; cur.status = j.status; cur.sdet = j.sdet || ''; cur.live = j.live || ''; cur.tok = cur.tokShown = j.tok || 0; cur.queue = j.queue || []; }
   else if (!cur.running) cur.live = '';

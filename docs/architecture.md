@@ -24,7 +24,14 @@
 | `src/files.ts` | 文件端口：哪些本机文件能给、怎么给 |
 | `src/media.ts` | 图片仓库、缩略图、HEIC 兜底、附件上传 |
 | `src/sessions.ts` | 合并各适配器的会话列表，读一个会话 |
-| `src/runs.ts` | 跑一轮：状态、排队、立即发送、停止、SSE 推送 |
+| `src/runs.ts` | 跑一轮：状态、排队、立即发送、停止、SSE 推送；起一轮前向面板要这一轮的 MCP 入口 |
+| `src/panels/index.ts` | 面板：把 MCP、存盘、页面接口、SSE 接起来；同一会话的改动排队做 |
+| `src/panels/mcp.ts` | 面板的 MCP 服务：只绑 127.0.0.1 的随机端口，发每轮一次性的口令 |
+| `src/panels/schema.ts`、`src/panels/tools.ts` | 8 个面板工具的定义（给模型看）和实现（输入一律当不可信 JSON 检查） |
+| `src/panels/fields.ts` | 声明式字段类型表：choice / slider / toggle / text / images / order / region / table |
+| `src/panels/store.ts` | 面板存盘：`~/.agent-mini/panels/` |
+| `src/panels/frame.ts`、`files.ts`、`prompt.ts`、`view.ts`、`types.ts` | HTML 面板的页面和 CSP、图片路径检查、追加给模型的说明、给页面的样子、数据形状 |
+| `public/js/panel/*.js`、`public/css/panel*.css` | 面板的前端：store（状态和同步）、view（画和点）、frames + inframe（HTML 面板的 iframe 两头）、fields/（字段组件）、sandbox、submit、notes、theme |
 | `src/share.ts` | 只读分享快照 |
 | `src/doc.ts` | 把 md / txt / csv 排成一张静态页（文件预览和分享共用） |
 | `src/adapters/types.ts` | **适配器接口** |
@@ -41,7 +48,7 @@
 
 ## 配置
 
-数据目录默认 `~/.agent-mini`，用环境变量 `AGENT_MINI_HOME` 改。里面有 `config.json`（可以没有）、`auth.json`（口令和已登录设备，0600）、`state.json`、`img/`、`files/`、`share/`。
+数据目录默认 `~/.agent-mini`，用环境变量 `AGENT_MINI_HOME` 改。里面有 `config.json`（可以没有）、`auth.json`（口令和已登录设备，0600）、`state.json`、`img/`、`files/`、`share/`、`panels/`（每个会话的面板，见「面板」）。
 
 ```jsonc
 {
@@ -77,6 +84,46 @@
 - 不用登录就给的：`/login`、manifest 和图标（PWA 取它们时不带 cookie）、分享页 `/s/<token>/`。
 - 写操作的 Origin 必须是自己；请求体只收 JSON；Host 只认 IP、localhost、单个词的主机名、`*.ts.net` 和 `publicUrls` 里写过的域名。
 
+## 面板
+
+「面板」是 AI 给用户开的临时小应用，和对话是两条线：AI 干活时用户可以在面板里接着选，不会吵醒 AI；用户点提交，或在对话里说话，AI 才被叫醒。只有 `caps.panels` 为真的后端（claude、codex）有面板，`pi` 下按钮不显示。面板跟着会话走，内存里按会话缓存（最多 40 个闲置的会被挤掉），磁盘在 `~/.agent-mini/panels/<后端>-<会话 id>/`。
+
+### 一轮的数据流
+
+1. `runs` 起一轮前向 `panels.begin(后端, 会话 id, cwd)` 要一个 `PanelRun`：MCP 服务（没起就起）发一个这一轮才有的口令，`url = http://127.0.0.1:<随机端口>/mcp/<口令>`。新会话还没有 id，等适配器报出 id 后由 `bind` 补上；这一轮结束（进程退出、启动失败、排队接上下一轮）调 `end()` 作废口令。MCP 服务起不来就当作这一轮没有面板，聊天照常。
+2. `PanelAccess`（名字 `minipanel`、地址、工具名、中文使用说明）进 `RunRequest.panel`，适配器负责交给自己的 CLI：
+   - Claude：`--mcp-config`（streamable HTTP）+ `--allowedTools mcp__minipanel__*`，说明接在 `--append-system-prompt` 后面。
+   - Codex：`-c mcp_servers.minipanel.url=…`、`default_tools_approval_mode="approve"`，说明走 `developer_instructions`。
+3. AI 调工具（HTTP JSON-RPC：`initialize` / `tools/list` / `tools/call`）→ `tools.ts` 改这个会话的面板 → 写盘（所有写排一条队）→ 通过 `runs.emit` 往这个会话的 SSE 推 `panel` / `pclose`。
+4. 页面打开会话时先 `GET /api/panel?id=` 拉全量快照，再由 SSE 的 `panel` / `pclose` / `pstatus` 增量跟上。用户在面板里的选择 `POST /api/panel/state`（只发动过的字段），服务器合并后广播 `pstatus` 给同一会话的其它设备；`from` 是页面自己的一次性标记，用来忽略自己那份回声。
+5. 用户点提交：`POST /api/panel/submit` 把没存的改动并进去、标记「已提交」、把面板存档成模板（`panels/_saved/<名字>/`），返回要发的消息，再走 `runs.send`（正在跑就排队）发进会话；消息发不出去就把「已提交」撤回。消息是 `[面板 <id>「<标题>」：用户点了「<按钮>」提交，已存档为「<名字>」；用户当前停在「<项>」（<项 id>）]` 加换行，后面跟「结果：」和结果 JSON（太长截到 12000 字）。
+6. 用户在对话里说话：前端在消息前加一行 `[面板 <id>「<标题>」：用户当前停在「<项>」（<项 id>）]`（这个会话有面板才带，`/` 开头的命令和纯图片不带）。聊天气泡里这种方括号附注藏起来，提交那种只画一行「已提交面板「…」」。格式在 `public/js/panel/notes.js`，前后端共用。
+
+工具一共 8 个：`open_panel`、`update_panel`、`open_html`、`update_html`、`open_saved`、`read_saved`、`read_panel`、`close_panel`（定义在 `schema.ts`）。
+
+### 规则和取舍
+
+- **一个会话最多 3 个面板。** 满了：收掉最早已提交的那个；一个都没提交就报错，让 AI 先在对话里问用户关哪个，再用 `close_panel`。
+- **双线不打架：** AI 改面板时用户已选的内容保留；AI 用 `set_value` / `values` 想覆盖的字段，用户在这一轮开始后动过（`hands` 里记的时间晚于 `turnAt`）就不覆盖，并在工具结果里告诉 AI。用户动了任何东西、或者 AI 改了面板，「已提交」回到未提交。
+- **字段类型保留 8 种：** `choice`、`slider`、`toggle`、`text`、`images`、`order`、`region`、`table`。演示项目里 `takes` / `curve` 两种是视频剪辑专用的，第一版去掉了。
+- **HTML 面板不用 `srcdoc`：** `srcdoc` 的文档继承聊天页的 CSP（`script-src` 只认 nonce），AI 写的内联脚本和 `onclick` 会被拦。改成 `GET /api/panel/frame` 给的独立页面，自带严格 CSP 头，`src` 装进 `<iframe sandbox="allow-scripts">`（没有 `same-origin`），两边只靠 `postMessage` 说话（消息种类见 `public/js/panel/inframe.js` 顶部）。
+- **存盘形状：** 每个面板两个文件：`<面板 id>.json`（规格，AI 写的，`rev` 每改一次加一）和 `<面板 id>.state.json`（状态，用户选的——分开存，用户每动一下只重写小的那个）；`index.json` 记 `cwd`、顺序、用户停在哪。`_saved/<名字>/` 是模板库（`panel.json` + `panel.html` + `data.json`，用户选的结果不进模板），结构一样的只记次数不重复存。读盘一律重新检查形状，坏的面板丢掉，不拖垮会话。
+- 上限：声明 `items` 40、每项 `fields` 12、`options` 100、表格 `columns` 20 / `rows` 500、`region` 12 个框、HTML 200000 字、`data` 100000 字、页面存的 HTML 面板 `values` 序列化后 300000 字、面板里的图片 20 MB（转成 data 地址送进 iframe 的最多 8 MB）。
+
+### 安全
+
+- **MCP 服务**只绑 `127.0.0.1` 的随机端口；`Host` 必须是 `127.0.0.1:<端口>` 或 `localhost:<端口>`（防 DNS 重绑定），带 `Origin` 的请求（浏览器发的）一律 403；口令 24 字节随机，地址里带着，内存里只存 sha256；一轮结束就删，另有 6 小时兜底过期；不认识的口令一律同一个 404。
+- **面板的页面接口都走主端口：** 要登录，写操作照旧过 Origin 检查。`GET /api/panel/frame` 要求 `Sec-Fetch-Dest` 是 `iframe`（直接打开不给），响应带 `Content-Security-Policy: sandbox allow-scripts; default-src 'none'; …`（连不了网、不能弹窗、不能提交表单，图片只收 `data:` / `blob:`）和 `Referrer-Policy: no-referrer`。`GET /api/panel/file` 和 `/api/fimg` 一样只给图片，另外要求落在**这个会话的工作目录**里、先过文件端口自己的规则（`files.resolve`），不开新口子。
+- **存盘、提交、关面板每个会话一个令牌桶：** 突发 40 次，之后每 50ms 回 1 次，超了 429。
+- 会话不存在或后端不支持面板：读接口回「没有」，写接口 404。
+- 页面上报的 HTML 面板脚本错误只留在内存（截到 300 字），只通过 `read_panel` 给 AI，不写盘、不进分享。
+
+### 给面板加一种字段类型
+
+1. `src/panels/fields.ts`：在 `KINDS` 里加一条 `FieldKind`——`doc`（拼进工具说明给 AI 看）、`check`（校验声明）、`norm`（任何来源的值都先归一成标准形状）、`merge`（可选：新值怎么并到旧值上，像 table 按行 id 合并）、`brief`（给 AI 的结果里长什么样）、`files`（可选：声明里引用的本机文件，会被检查）。需要的话在 `types.ts` 的 `Field` 加字段、在 `MAX` 加数量上限。`KINDS` 的键就是工具 schema 里的 `type` 枚举，不用另外登记。
+2. `public/js/panel/fields/<类型>.js`：写组件——`class extends Field`（`fields/base.js`），或者用 `registerField(type, make)` 登记一个工厂；`.cfg` 是声明、`_v` 是值、用户改了调 `this.commit(v)`；要图片就调 `extra.url(path)`。在 `fields/index.js` 里 `import` 一行，在 `public/index.html` 加一条 `modulepreload`（`npm run check` 会核对两边的对应关系）。
+3. 测试：`test/panels/fields.test.ts` 加 `check` / `norm` / `brief` 的用例；`npm run check` 会顺带用 checkJs 过一遍页面脚本。
+
 ## 线上格式
 
 ### `GET /`
@@ -102,11 +149,18 @@ BackendInfo = { id: string, name: string, caps: Capabilities, models: [id, label
 - `GET /api/quota?b=` → `{ quota: Quota | null }`（必要时主动问一次，每后端最多一分钟一次）
 - `GET /api/img?s=&t=1`、`GET /api/fimg?p=`
 - `GET /api/shares?id=` → `{ items: { t, at, exp, n, url }[] }`
+- `GET /api/panel?id=` → `{ panels: PanelView[], cur }`（没有面板的会话是空的；不支持的会话也是空的）
+  - `PanelView = { id, kind: 'decl' | 'html', title, about, submit, rev, items? | data?, state: { values, done, focus, sent }, filed?, err? }`；HTML 面板不带源码，iframe 自己去取
+- `GET /api/panel/frame?id=&p=&v=` → HTML 面板的 iframe 文档（带 CSP 头和 `sandbox` 指令，见「面板 · 安全」）
+- `GET /api/panel/file?id=&p=` → 面板里引用的图片（只给这个会话工作目录下的）
 
 ### 写（POST，JSON）
 - `/api/send`：`{ id, cwd, b, text, images: sha1[], im: ImageRef[], model, effort, ultra, queue, cid }` → `{ id }`、`{ id, dup: true }`、`{ id, queued: true }` 或 `{ error }`
 - `/api/stop` `{ id }`、`/api/now` `{ id }`、`/api/unqueue` `{ id, qid }` → `{ ok }`
 - `/api/share` `{ id, tz }` → `{ t, at, exp, url }`；`/api/unshare` `{ t }` → `{ ok }`
+- `/api/panel/state` `{ id, from?, cur?, panels: { <面板 id>: { v?, values?, done?, focus?, err? } } }` → `{ ok }`：只发动过的字段（声明式 `v` 是 `{ 项 id: { 字段 id: 值 } }`，HTML 的 `values` 是 `{ 控件 name: 值 }`）
+- `/api/panel/submit` `{ id, panel, cid?, …同上 }` → `{ id, ok, text, name, cid }`（或 `{ id, queued: true, … }`、`{ id, dup: true, … }`）；`text` 是发给会话的那条消息
+- `/api/panel/close` `{ id, panel }` → `{ ok }`
 - `/api/upload`（请求体是图片）→ `{ s, w, h, conv? }`；`/api/file`（octet-stream，文件名在 `X-Name`，URI 编码）→ `{ p, name, size }`
 - `/login` `{ k }` → `{ ok }`
 
@@ -126,6 +180,9 @@ BackendInfo = { id: string, name: string, caps: Capabilities, models: [id, label
 | `next` | `err, pend: {t, im}` | 这一轮完了，排队的接着发出去了 |
 | `end` | `err` | 跑完了 |
 | `reload` | | 别的程序改了会话文件，重新读 |
+| `panel` | `id, panel, added?, live?` | 面板新开或规格变了（`panel` 是 PanelView；`live` = HTML 面板只换了 data / values，不重载 iframe） |
+| `pclose` | `id` | 面板关了 |
+| `pstatus` | `id, from, v?, done?, focus?, values?, sent?, filed?` | 面板的状态变了：别的设备的存盘、AI 改的值、提交 / 撤回提交 |
 | `q` | `b, q: Quota` | 全局：额度变了 |
 | `l` | | 全局：列表变了 |
 

@@ -13,18 +13,21 @@ import { renderRing, setQuota } from './quota.js';
 import { ackPending, doneMark, squash } from './send.js';
 import { notify } from './notify.js';
 import { buzz, nearEnd } from './util.js';
+import { onPanelEvent, openPanels, panelsSession, syncPanels } from './panel/index.js';
 
 export function closeStream() { if (S.es) { S.es.close(); S.es = null; } }
 export function openStream(id) {
   closeStream();
   const es = new EventSource('/api/stream' + (id ? '?id=' + id : ''));
   S.es = es;
-  es.onopen = checkBuild; // 服务重启后推送会自动重连，正好借这个时机看看是不是换了新版
+  es.onopen = () => { checkBuild(); syncPanels(); }; // 服务重启后推送会自动重连，正好借这个时机看看是不是换了新版；断开期间错过的面板变化也对一遍
   es.onmessage = (ev) => {
     const d = JSON.parse(ev.data); const cur = S.cur;
     if (d.k === 'q') { setQuota(d.b, d.q); if (d.b === S.bk) renderRing(true); return; }
     if (d.k === 'l') { if (listShown() || SW.open) { clearTimeout(S.lT); S.lT = setTimeout(loadList, 250); } return; } // 有会话开跑 / 跑完：侧栏跟着变
     if (!cur || cur.id !== id) return;
+    // 面板：这个会话还没拉过快照（新会话里 AI 开的第一个面板）就先拉；拉过的按增量并进去
+    if (/^p(anel|close|status)$/.test(d.k)) { if (panelsSession() !== id) openPanels(id, cur.b); else onPanelEvent(d); return; }
     if (/^(run|s|d|t|c|x|next|end)$/.test(d.k)) ackPending(cur);   // 这一轮已经有动静 = 服务器收到了
     switch (d.k) {
       case 'run': {

@@ -28,6 +28,8 @@ export interface Capabilities {
   compact: boolean;
   /** 有 ultracode 开关：模型转盘的圆心可以停住切换 */
   ultra: boolean;
+  /** 能挂 MCP 服务器、读得懂追加的系统提示：每一轮主体会把「临时应用面板」的工具和说明交给它（见 RunRequest.panel） */
+  panels: boolean;
 }
 
 /** 图片仓库里的一张图：s = 内容 sha1 */
@@ -75,6 +77,20 @@ export interface Transcript {
 }
 
 export interface ImageFile { path: string; mime: string }
+/**
+ * 主体给这一轮的「面板」入口（只有 caps.panels 的后端会收到）：一个只绑本机的 MCP 服务（HTTP，地址里带这一轮才有效的口令）
+ * 和一段使用说明。适配器负责把它们交给自己的 CLI：挂上 MCP 服务器、允许这些工具直接用、把说明追加进系统提示。
+ */
+export interface PanelAccess {
+  /** MCP 服务器的名字：工具在模型那边叫 mcp__<name>__<工具名>（各 CLI 的叫法略有差别） */
+  name: string;
+  /** 完整地址，如 http://127.0.0.1:端口/mcp/口令。一轮结束就作废 */
+  url: string;
+  /** 工具名（不带前缀） */
+  tools: string[];
+  /** 追加给模型的使用说明（中文白话） */
+  instructions: string;
+}
 export interface RunRequest {
   id: string | null;           // null = 新会话
   cwd: string;
@@ -83,6 +99,7 @@ export interface RunRequest {
   model?: string;
   effort?: Effort;
   ultra?: boolean;             // 只有 caps.ultra 的后端会收到 true
+  panel?: PanelAccess;         // 只有 caps.panels 的后端会收到
   startOff: number;            // 开跑前会话文件的长度（新会话 0）
 }
 export interface RunEvents {

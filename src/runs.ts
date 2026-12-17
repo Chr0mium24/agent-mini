@@ -9,7 +9,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { ChildProcess } from 'node:child_process';
 import { EFFORTS } from './adapters/types.ts';
 import type { Adapter, Effort, ImageFile, ImageRef, Quota, RunEvents, StatusKey } from './adapters/types.ts';
-import type { Media, Sessions, State } from './contracts.ts';
+import type { Media, PanelRun, Panels, Sessions, State } from './contracts.ts';
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const EXT_MS = 25000;       // 会话文件这么久内被别的进程写过 = 电脑上正在跑
@@ -29,6 +29,8 @@ export interface Run {
   ended: boolean; stopped: boolean; dropQueue: boolean; closed: boolean;
   /** 进程先退出了、会话 id 还没到：记下退出原因，id 到了再补做收尾 */
   pendingClose?: string;
+  /** 这一轮的面板入口（MCP 口令）；这一轮完了作废 */
+  panel: PanelRun | null;
   startOff: number; tok: number; queue: QueueItem[];
 }
 
@@ -80,6 +82,7 @@ export interface RunsDeps {
   sessions: Sessions & { invalidate(): void };
   media: Pick<Media, 'imageFile'>;
   table: RunTable;
+  panels: Pick<Panels, 'begin'>;
 }
 
 const httpErr = (code: number, msg: string) => Object.assign(new Error(msg), { code });
@@ -88,7 +91,7 @@ const oneLine = (s: string, n: number) => s.replace(/\s+/g, ' ').trim().slice(0,
 const home = os.homedir();
 
 export function createRuns(deps: RunsDeps): Runs {
-  const { state, sessions, media, table } = deps;
+  const { state, sessions, media, table, panels } = deps;
   const adapters = sessions.adapters;
   const subs = new Map<string, Set<ServerResponse>>();
   const allSubs = new Set<ServerResponse>();
@@ -168,6 +171,7 @@ export function createRuns(deps: RunsDeps): Runs {
   /** 收尾：run 退出表、告诉页面这一轮完了 */
   function finish(run: Run, err: string): void {
     run.ended = true;
+    run.panel?.end();
     if (run.id && table.get(run.id) === run) {
       table.runs.delete(run.id);
       table.markEnded(run.id);
@@ -179,7 +183,14 @@ export function createRuns(deps: RunsDeps): Runs {
   interface Launch {
     id: string | null; cwd: string; text: string; files: ImageFile[];
     model?: string; effort?: Effort; ultra: boolean; startOff: number;
+    panel: PanelRun | null;
   }
+  /** 这个后端支持面板就发一个这一轮的入口；起不来（MCP 端口开不了）就当没有，聊天照常 */
+  async function panelFor(a: Adapter, id: string | null, cwd: string): Promise<PanelRun | null> {
+    if (!a.caps.panels) return null;
+    try { return await panels.begin(a.id, id, cwd); } catch (e) { console.warn('panels', (e as Error).message); return null; }
+  }
+
   /**
    * 起一轮。同步部分（占位、起进程）出错直接抛；done = 会话 id 到手并登记好（新会话要等适配器报出 id）。
    * 续聊的会话一开始就占住 id：两次点发送不会起两个。
@@ -190,9 +201,9 @@ export function createRuns(deps: RunsDeps): Runs {
     const run: Run = {
       id: o.id || '', b: a.id, adapter: a, proc: null, cwd: o.cwd, model: o.model, effort: o.effort, ultra: o.ultra,
       status: 'think', detail: '', live: '', err: '', ended: false, stopped: false, dropQueue: false, closed: false,
-      startOff: isNew ? 0 : o.startOff, tok: 0, queue: [],
+      startOff: isNew ? 0 : o.startOff, tok: 0, queue: [], panel: o.panel,
     };
-    const reg = (rid: string) => { run.id = rid; table.runs.set(rid, run); listChanged(); };
+    const reg = (rid: string) => { run.id = rid; run.panel?.bind(rid); table.runs.set(rid, run); listChanged(); };
     if (o.id) reg(o.id);
     // 新会话还没有 id 时进程就退了（晚报 id 的后端没来得及报就结束）：把错误回给 /api/send
     let earlyClose: (err: string) => void = () => {};
@@ -219,6 +230,7 @@ export function createRuns(deps: RunsDeps): Runs {
       close(code, signal, err) {
         if (run.closed) return;
         run.closed = true;
+        run.panel?.end();   // 口令只管这一轮
         // 没有适配器自己说的原因、又不是我们叫停的：至少告诉人是怎么没的，别让这一轮悄悄没了
         const why = err || (code ? `退出码 ${code}` : signal ? `进程被 ${signal} 终止` : '');
         if (run.id) return void onRunClose(run, why);
@@ -229,9 +241,13 @@ export function createRuns(deps: RunsDeps): Runs {
     };
 
     let handle;
-    const req = { id: o.id, cwd: o.cwd, text: o.text, images: o.files, model: o.model, effort: o.effort, ultra: o.ultra || undefined, startOff: run.startOff };
+    const req = {
+      id: o.id, cwd: o.cwd, text: o.text, images: o.files, model: o.model, effort: o.effort, ultra: o.ultra || undefined, startOff: run.startOff,
+      ...(o.panel ? { panel: o.panel.access } : {}),
+    };
     try { handle = a.start(req, on); }
     catch (e) {
+      o.panel?.end();
       if (o.id && table.get(o.id) === run) { table.runs.delete(o.id); listChanged(); }
       throw e;
     }
@@ -267,16 +283,18 @@ export function createRuns(deps: RunsDeps): Runs {
       const startOff = f ? (await fsp.stat(f).catch(() => ({ size: 0 }))).size : 0;
       const q = run.queue.splice(0), files: ImageFile[] = [];
       for (const x of q) for (const s of x.images) { const im = await media.imageFile(s); if (im) files.push(im); }
+      const panel = await panelFor(run.adapter, id, run.cwd);   // 要在摘掉旧 run 之前：中间不能留空档
       table.runs.delete(id); table.markEnded(id); sessions.invalidate();
       const text = q.map((x) => x.t).filter(Boolean).join('\n\n'), last = q[q.length - 1]!;
       let nr: Run;
       try {
         const l = launch(run.adapter, {
-          id, cwd: run.cwd, text, files, model: last.model || run.model, effort: last.effort || run.effort, ultra: last.ultra, startOff,
+          id, cwd: run.cwd, text, files, model: last.model || run.model, effort: last.effort || run.effort, ultra: last.ultra, startOff, panel,
         });
         nr = l.run;
         l.done.catch(() => {});   // 之后才发现起不来：launch 里已经收了尾，页面会收到 end
       } catch (e) {
+        panel?.end();
         emit(id, { k: 'end', err: err || String((e as Error).message || e) });
         emitAll({ k: 'l' });
         return;
@@ -353,8 +371,11 @@ export function createRuns(deps: RunsDeps): Runs {
     // 记下开跑前会话文件的长度：之后写进去的回复文字由 live 负责显示
     let startOff = 0;
     if (id) { const f = await sessions.findFile(id); if (f) startOff = (await fsp.stat(f).catch(() => ({ size: 0 }))).size; }
-    const { done } = launch(a, { id, cwd, text, files, model, effort, ultra, startOff });
-    id = await done;
+    const panel = await panelFor(a, id, cwd);
+    let started;
+    try { started = launch(a, { id, cwd, text, files, model, effort, ultra, startOff, panel }); }
+    catch (e) { panel?.end(); throw e; }
+    id = await started.done;
     return { id };
   }
 

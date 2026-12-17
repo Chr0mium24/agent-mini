@@ -79,7 +79,7 @@ export interface StartOpts {
   publicFiles?: Record<string, string | Buffer>;
   /** 不登录，cookie 留空 */
   noLogin?: boolean;
-  fake?: { ultra?: boolean; quota?: boolean };
+  fake?: { ultra?: boolean; quota?: boolean; panels?: boolean };
   /** 数据目录放在指定位置（默认临时目录）；测「数据目录在 home 里面」时用 */
   dataDir?: string;
   adapterName?: string;

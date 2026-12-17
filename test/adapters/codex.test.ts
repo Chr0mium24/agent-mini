@@ -50,6 +50,8 @@ const make = (options: Record<string, unknown> = {}): { a: Adapter; host: FakeHo
   return { a: createCodex(host), host };
 };
 const noOwn = () => undefined;
+const PANEL = { name: 'minipanel', url: 'http://127.0.0.1:41234/mcp/TOKENTOKENTOKENTOKENTOKENTOKEN12', tools: ['open_panel', 'read_panel'], instructions: '你手里有「面板」。\n第二行 "引号" 和 \\ 反斜杠' };
+
 
 describe('codex 列表', () => {
   it('过滤规则、标题来源', async () => {
@@ -90,7 +92,7 @@ describe('codex 列表', () => {
     assert.equal(a.available(), true);
     assert.equal(make({ bin: path.join(root, 'nope') }).a.available(), false);
     assert.equal(make({ home: path.join(root, 'no-home') }).a.available(), false);
-    assert.deepEqual(a.caps, { quota: true, compact: false, ultra: false });
+    assert.deepEqual(a.caps, { quota: true, compact: false, ultra: false, panels: true });
   });
 
   it('models：没有表时兜底；有表时每个系列取最新的、按固定顺序；默认值来自 config.toml', async () => {
@@ -269,6 +271,27 @@ describe('codex 跑一轮', () => {
     assert.equal(t.model, 'gpt-6-luna');
     assert.equal(t.effort, 'low');
     assert.ok((await a.list(noOwn)).some((x) => x.id === r.id && x.cwd === work));
+  });
+
+  it('面板：-c 逐项给 MCP 服务器（HTTP、口令在地址里、工具直接放行）和 developer_instructions；不带 panel 就没有', async () => {
+    const dump = path.join(root, 'dump-panel.json');
+    process.env.FAKE_DUMP = dump;
+    const { a } = make();
+    await run(a, 'no panel');
+    const plain = JSON.parse(fs.readFileSync(dump, 'utf8'));
+    assert.ok(!plain.args.some((x: string) => /mcp_servers|developer_instructions/.test(x)));
+    await run(a, 'with panel', { panel: PANEL });
+    delete process.env.FAKE_DUMP;
+    const d = JSON.parse(fs.readFileSync(dump, 'utf8')) as { args: string[] };
+    const cs = d.args.flatMap((x, i) => (d.args[i - 1] === '-c' ? [x] : []));
+    assert.ok(cs.includes(`mcp_servers.minipanel.url=${JSON.stringify(PANEL.url)}`));
+    assert.ok(cs.includes('mcp_servers.minipanel.default_tools_approval_mode="approve"'));
+    assert.ok(cs.includes('mcp_servers.minipanel.tool_timeout_sec=120'));
+    const di = cs.find((x) => x.startsWith('developer_instructions='))!;
+    assert.equal(JSON.parse(di.slice('developer_instructions='.length)), PANEL.instructions, '值是 TOML 能读的字符串：引号、反斜杠、换行都转义了');
+    assert.ok(cs.includes('sandbox_mode="workspace-write"'), '沙箱设置不被面板改动');
+    assert.equal(d.args[d.args.length - 1], '-');
+    assert.equal(d.args.indexOf('-C') > d.args.indexOf('exec'), true);
   });
 
   it('续聊：exec resume <id>；从 startOff 往后读，只报这一轮的事件', async () => {

@@ -3,6 +3,7 @@ import { EASE, S } from './state.js';
 import { $, $$, esc, fmtDur, hhmm, nearEnd, tilde, toEnd } from './util.js';
 import { RE } from './markdown.js';
 import { fileURL, md } from './media.js';
+import { splitNote } from './panel/notes.js';
 
 export const imgSrc = (s, thumb) => S.localImg.get(s) || `/api/img?s=${s}${thumb ? '&t=1' : ''}`;
 // 消息末尾一行行的「📎 /绝对路径」= 附件，气泡里画成小块
@@ -40,16 +41,19 @@ export function msgHTML(x, pend, idx) {
     const im = x.im || [], pc = pend ? ' ' + (pend === true ? 'pend' : pend) + (x.ack ? ' s-' + x.ack : '') : ''; let h = '';
     const ak = x.ack === 'ok' ? '<svg class="ak" width="11" height="11"><use href="#i-ok"/></svg>' : x.ack === 'slow' || x.ack === 'fail' ? '<i class="ak no">!</i>' : '';
     const ut = x.ts || ak ? `<span class="ut">${x.ts ? hhmm(x.ts) : ''}${ak}</span>` : ''; // 有字放字气泡旁边，只有图放图旁边；后面跟回执
-    const sp = splitAtt(x.t || ''), body = sp.t, fh = attHTML(sp.fs, !body.trim());
+    const note = splitNote(x.t);
+    if (note && note.submit) return `<div class="u pnsub${pc}"${x.cid ? ` data-cid="${x.cid}"` : ''}>${ut}<svg class="ps" width="15" height="15"><use href="#i-ok"/></svg>已提交面板「${esc(note.title)}」</div>`;
+    const text = note ? note.rest : x.t || '';
+    const sp = splitAtt(text), body = sp.t, fh = attHTML(sp.fs, !body.trim());
     if (im.length) {
       const multi = im.length > 1;
-      h += `<div class="bim${multi ? ' multi' : ''}${x.t ? '' : ' solo'}${pc}"${x.cid ? ` data-cid="${x.cid}"` : ''}>` + im.map((m) => {
+      h += `<div class="bim${multi ? ' multi' : ''}${text ? '' : ' solo'}${pc}"${x.cid ? ` data-cid="${x.cid}"` : ''}>` + im.map((m) => {
         let sz = '';
         if (!multi && m.w && m.h) { const r = Math.min(1, 220 / m.w, 240 / m.h); sz = ` style="width:${Math.round(m.w * r)}px;height:${Math.round(m.h * r)}px"`; }
         return `<img src="${imgSrc(m.s, true)}" data-s="${m.s}" data-w="${m.w || 0}" data-h="${m.h || 0}"${sz} loading="lazy" decoding="async" alt="">`;
-      }).join('') + (x.t ? '' : ut) + '</div>';
+      }).join('') + (text ? '' : ut) + '</div>';
     }
-    if (x.t) {
+    if (text) {
       const m = body.match(/^((?:>[^\n]*\n)+)\n*/);   // 开头的 > 行 = 引用
       h += m && m[0].length < body.length
         ? `<div class="u${pc}"${x.cid ? ` data-cid="${x.cid}"` : ''}>${ut}<div class="uq">${esc(m[1].replace(/^> ?/gm, '').trim())}</div>${esc(body.slice(m[0].length))}${fh}</div>`

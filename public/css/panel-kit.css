@@ -1,0 +1,29 @@
+/* 面板里的普通标签的默认样式：.kit 里面写最普通的 h2 p label input select textarea button table small，外加 .row .card .muted，就能看。
+   声明式面板的正文（页面里的 #pbody）和 HTML 面板（iframe 里）共用这一份；颜色一律用变量（--bg --ink --mute --line --bubble --card --acc …），深浅色和后端配色跟着页面走。 */
+.kit h1,.kit h2{font-size:20px;line-height:1.4;margin:0 0 12px;font-weight:600;text-wrap:balance}
+.kit h3{font-size:16px;margin:18px 0 8px;font-weight:600}
+.kit p{margin:0 0 12px}
+.kit small,.kit .muted{color:var(--mute);font-size:13.5px}
+.kit img,.kit video,.kit canvas,.kit svg{max-width:100%}
+.kit label{display:block;margin-bottom:18px;font-size:15px}
+.kit label output{float:right;font-variant-numeric:tabular-nums;color:var(--mute)}
+.kit :is(input:not([type=range],[type=checkbox],[type=radio],[type=color]),textarea,select){display:block;width:100%;min-height:46px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);padding:0 14px;margin-top:6px;outline:0}
+.kit textarea{padding:10px 14px;min-height:96px;resize:vertical}
+.kit :is(input,textarea,select):focus{border-color:var(--acc)}
+.kit input[type=range]{display:block;width:100%;height:34px;accent-color:var(--acc);margin:2px 0 0}
+.kit input[type=checkbox]{appearance:none;-webkit-appearance:none;float:right;width:50px;height:30px;border-radius:15px;background:var(--line);margin:-2px 0 0 12px;position:relative;transition:.2s;cursor:pointer}
+.kit input[type=checkbox]::after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:12px;background:#fff;transition:.2s}
+.kit input[type=checkbox]:checked{background:var(--acc)}
+.kit input[type=checkbox]:checked::after{left:23px}
+.kit button{border:1.5px solid var(--line);border-radius:12px;padding:9px 14px;background:var(--card);line-height:1.4;cursor:pointer;min-height:42px}
+.kit button:active{background:var(--bubble)}
+.kit button[aria-pressed=true]{border-color:var(--acc);background:var(--accbg)}
+.kit :is(button,input):focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.kit .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+.kit .row>label{margin:0}
+.kit .card{border:1.5px solid var(--line);border-radius:14px;background:var(--card);padding:12px 14px;margin-bottom:12px}
+.kit .tw{overflow-x:auto;margin:0 -18px;padding:0 18px 2px;overscroll-behavior-x:contain}
+.kit table{border-collapse:separate;border-spacing:0;width:100%;font-size:15px}
+.kit th{font-weight:500;color:var(--mute);font-size:13.5px;text-align:left;padding:6px 10px;white-space:nowrap}
+.kit td{border-top:1px solid var(--line);padding:8px 10px;vertical-align:middle}
+@media(prefers-reduced-motion:reduce){.kit *{animation:none!important;transition:none!important}}

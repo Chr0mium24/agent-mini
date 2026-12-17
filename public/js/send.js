@@ -14,14 +14,17 @@ import { renderTray, withDocs } from './attach.js';
 import { saveDraft } from './draft.js';
 import { docTitle } from './notify.js';
 import { holdSend, mustHold, outOf, pump, saveOut, unOut } from './outbox.js';
+import { panelNote } from './panel/note.js';
 
+// 有没提交的面板时，消息前面带一行方括号的附注：用户在看哪个面板、停在哪一项（气泡里藏起来，见 msg.js）。斜杠命令和只有图片的不带
+const withNote = (t) => (t && !t.startsWith('/') ? panelNote() + t : t);
 export async function sendText(text, fromInput) {
   const cur = S.cur; text = (text || '').trim();
   if (!cur || cur.running || cur.ext) return;
   const att = fromInput ? S.att.slice() : [];
   if (!text && !att.length) return;
   if (fromInput && mustHold(cur, att)) return holdSend(cur, text, att);
-  if (fromInput) text = withDocs(withQuote(cur, text), att);
+  if (fromInput) text = withNote(withDocs(withQuote(cur, text), att));
   const imgs = att.filter((a) => !a.doc);
   askNotify();
   const fly = fromInput && !RM ? captureFly(!!text) : null;
@@ -68,6 +71,13 @@ export async function postSend(cur, p) {
     saveOut();
   }
   pump(cur);
+}
+// 面板提交：服务器已经把结果当一条消息发了（或排进队列）。这里只把页面的状态跟上——和 enqueue 里「刚好跑完了，服务器直接开了新一轮」一样
+export function adoptSent(cur, j) {
+  if (j.queued || j.dup || S.cur !== cur) return;
+  cur.pending.push({ t: j.text, im: [], ts: Date.now(), cid: j.cid, st: 'ok' });
+  Object.assign(cur, { running: true, status: 'think', live: '', ink: null, err: null, wrap: null, stopping: false, tok: 0, tokShown: 0 });
+  renderChat(true);
 }
 export function ackPending(cur) {
   let ch = false;
@@ -120,7 +130,7 @@ export async function queueText() {
   let text = $('#inp').value.trim(); const att = S.att.slice();
   if (!text && !att.length) return;
   if (mustHold(cur, att)) return holdSend(cur, text, att);
-  text = withDocs(withQuote(cur, text), att);
+  text = withNote(withDocs(withQuote(cur, text), att));
   const imgs = att.filter((a) => !a.doc);
   const fly = !RM ? captureFly(!!text) : null;
   $('#inp').value = '';

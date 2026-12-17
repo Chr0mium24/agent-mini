@@ -10,7 +10,11 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const jsDir = join(root, 'public', 'js');
-const files = readdirSync(jsDir).filter((f) => f.endsWith('.js')).sort().map((f) => join(jsDir, f));
+// public/js 下面包括子目录（js/panel/…）
+const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : e.name.endsWith('.js') ? [join(dir, e.name)] : []));
+const files = walk(jsDir).sort();
+// 不是页面用 import 加载的：markdown.js 页面和服务器共用；panel/inframe.js 是整份内联进 HTML 面板 iframe 的脚本（不是模块）
+const NOT_MODULES = new Set(['markdown.js', 'panel/inframe.js']);
 
 // 失败的错误码
 const FATAL = {
@@ -56,9 +60,10 @@ for (const line of (r.stdout + r.stderr).split('\n')) {
 
 // index.html 的 modulepreload 要和 public/js 下的文件一一对应（漏了会变成串行加载，多了会 404）
 const html = readFileSync(join(root, 'public', 'index.html'), 'utf8');
-const pre = new Set([...html.matchAll(/rel="modulepreload" href="\/a\/__BUILD__\/js\/([\w.-]+\.js)"/g)].map((x) => x[1]));
+const pre = new Set([...html.matchAll(/rel="modulepreload" href="\/a\/__BUILD__\/js\/([\w./-]+\.js)"/g)].map((x) => x[1]));
 const have = new Set(files.map((f) => relative(jsDir, f)));
-for (const f of have) if (!pre.has(f) && f !== 'markdown.js') { console.error(`public/index.html: js/${f} 没有 modulepreload`); bad++; }
+for (const f of have) if (!pre.has(f) && !NOT_MODULES.has(f)) { console.error(`public/index.html: js/${f} 没有 modulepreload`); bad++; }
+for (const f of NOT_MODULES) if (pre.has(f)) { console.error(`public/index.html: js/${f} 不是模块，不该 modulepreload`); bad++; }
 for (const f of pre) if (!have.has(f)) { console.error(`public/index.html: modulepreload 指向不存在的 js/${f}`); bad++; }
 
 console.log(`check-web: ${files.length} 个模块，${bad ? bad + ' 个问题' : '没有问题'}（忽略 ${ignored} 条 DOM 类型提示${unused ? `，${unused} 处没用到的变量 / import` : ''}）`);

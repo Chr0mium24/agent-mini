@@ -1,0 +1,118 @@
+/* AI 的临时应用（面板）：手机上是整页覆盖（角落一个小按钮在对话和它之间切换），电脑够宽时是对话右边并排的一栏。
+   html.hasp = 这个会话有面板；html.inpl = 手机上现在在看面板。正文里的普通标签样式在 panel-kit.css（HTML 面板的 iframe 也用它）。 */
+:root{--pw:clamp(360px,38vw,560px)}
+.pnl{--accbg:color-mix(in srgb,var(--acc) 12%,transparent);--wave:var(--mute);--ok:#3f7d58;--flag:rgba(243,217,139,.4)}
+@media (prefers-color-scheme:dark){.pnl{--ok:#7dbb95;--flag:rgba(138,109,31,.4)}}
+.pnl{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);padding-top:env(safe-area-inset-top);transform:translateX(100%);visibility:hidden;transition:transform .3s cubic-bezier(.3,.8,.3,1),visibility 0s .3s}
+.pnl[hidden],.pbtn[hidden]{display:none}
+html.inpl .pnl{transform:none;visibility:visible;transition-delay:0s}
+html.desk .pnl{left:var(--side);border-left:1px solid var(--line)}
+@media (min-width:1180px){
+  html.desk .pnl{left:auto;width:var(--pw);transform:none;visibility:visible;transition:none}
+  html.desk.hasp #chat{margin-right:var(--pw)}
+  html.desk .pbtn{display:none}
+  html.desk.hasp #chat .bar{padding-right:10px}
+  html.desk .pbar{padding-right:12px}
+}
+html.hasp #chat .bar{padding-right:58px}
+@media (prefers-reduced-motion:reduce){.pnl{transition:none}}
+
+/* 角落的切换键：对话和面板两边在同一个位置 */
+.pbtn{position:fixed;z-index:11;right:10px;top:calc(env(safe-area-inset-top) + 4px);width:42px;height:42px;border-radius:21px;background:var(--card);color:var(--ink);border:1px solid var(--edge);display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+.pbtn:active{transform:scale(.93)}
+.pbtn svg{width:21px;height:21px}
+.pbtn .pc,html.inpl .pbtn .pi{display:none}
+html.inpl .pbtn .pc{display:block}
+.pbtn i{position:absolute;right:0;top:0;width:11px;height:11px;border-radius:6px;background:var(--acc);border:2px solid var(--bg);opacity:0;scale:.2;transition:.25s}
+.pbtn.dot i{opacity:1;scale:1}
+
+/* 标签 */
+.pbar{flex:none;display:flex;align-items:center;gap:4px;height:50px;padding:0 58px 0 14px;border-bottom:1px solid var(--line)}
+.ptabs{flex:1;min-width:0;display:flex;align-items:center;overflow-x:auto;scrollbar-width:none}
+.ptabs button{position:relative;flex:none;height:44px;max-width:9em;padding:0;margin-right:18px;color:var(--mute);font-weight:600;font-size:15.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ptabs button.on{color:var(--ink);box-shadow:inset 0 -2.5px var(--ink)}
+.ptabs button.on:only-child{box-shadow:none}
+.ptabs button.dot{padding-right:13px}
+.ptabs button.dot::after{content:"";position:absolute;right:0;top:12px;width:8px;height:8px;border-radius:4px;background:var(--acc)}
+.pclose{flex:none;width:34px;height:34px;border-radius:17px;display:flex;align-items:center;justify-content:center;color:var(--mute)}
+.pclose:active{background:var(--bubble)}
+
+/* 逐项的小条、正文、底部 */
+.pstrip{flex:none;display:flex;gap:6px;padding:12px 18px 0;overflow-x:auto;scrollbar-width:none}
+.pstrip[hidden],.pbody[hidden],.perr[hidden]{display:none}
+.pstrip button{flex:1 0 34px;height:34px;border-radius:10px;background:var(--bubble);color:var(--mute);font-variant-numeric:tabular-nums;font-size:15px}
+.pstrip .done{background:var(--accbg);color:var(--acc)}
+.pstrip .on{background:var(--ink);color:var(--bg);font-weight:600}
+.pstrip .new{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--acc)}
+.pmid{flex:1;min-height:0;position:relative}
+.pbody{position:absolute;inset:0;overflow-y:auto;padding:14px 18px 16px;overscroll-behavior:contain;font-size:16px;line-height:1.6}
+.pframes{position:absolute;inset:0;pointer-events:none}
+.pframes iframe{pointer-events:auto;position:absolute;inset:0;width:100%;height:100%;border:0;background:transparent;color-scheme:normal}
+.perr{flex:none;margin:8px 18px 0;padding:8px 12px;border-radius:12px;background:var(--bubble);color:var(--err);font-size:13.5px;line-height:1.5}
+.pfoot{flex:none;padding:8px 18px calc(12px + env(safe-area-inset-bottom))}
+.pgo{width:100%;height:50px;border-radius:15px;background:var(--ink);color:var(--bg);font-weight:600;transition:.2s}
+.pgo.sub{background:var(--acc);color:var(--onacc)}
+.pgo:disabled{background:var(--bubble);color:var(--mute)}
+
+/* 聊天里「已提交」的那一行 */
+.u.pnsub{display:flex;align-items:center;gap:6px;background:none;border:1px solid var(--line);color:var(--mute);padding:7px 14px 7px 10px}
+.u.pnsub .ps{color:var(--acc);flex:none}
+
+/* 字段组件（声明式面板） */
+.kit :is(pk-choice,pk-images,pk-order,pk-region,pk-table){display:block;margin-bottom:20px}
+.kl{display:flex;justify-content:space-between;margin-bottom:8px;font-size:15px}
+.kl small{align-self:center;color:var(--mute)}
+.fresh{animation:pfresh 1.8s}
+@keyframes pfresh{0%,60%{background:var(--accbg)}}
+/* 选项 */
+.ch{display:flex;flex-wrap:wrap;gap:8px}
+.kit .ch button{display:flex;gap:8px;align-items:center;text-align:left}
+.ch i{width:20px;height:20px;border-radius:6px;border:1px solid rgba(0,0,0,.13);flex:none}
+.ch small{display:block;color:var(--mute)}
+/* 图片对比 */
+.ic{position:relative;border-radius:14px;overflow:hidden;background:#111;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;max-height:56vh;width:100%;min-height:80px}
+.ic .z{position:absolute;inset:0;transform-origin:0 0}
+.ic img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;visibility:hidden}
+.ic img.v{visibility:visible}
+.ic b{position:absolute;left:10px;top:10px;background:rgba(0,0,0,.66);color:#fff;border-radius:12px;padding:2px 11px;font-size:14px;font-weight:500;pointer-events:none}
+.kit .ic button{position:absolute;right:10px;bottom:10px;background:rgba(0,0,0,.66);color:#fff;border:0;border-radius:21px;padding:0 16px}
+.kit .ic button[aria-pressed=true]{background:var(--acc)}
+.th{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -2px;padding:12px 6px 6px}
+.kit .th button{position:relative;flex:0 0 78px;height:56px;min-height:0;padding:0;border:0;border-radius:10px;overflow:hidden;background:#111;opacity:.72}
+.kit .th button img{width:100%;height:100%;object-fit:cover;display:block}
+.kit .th button.on{opacity:1;box-shadow:0 0 0 2px var(--bg),0 0 0 4.5px var(--ink)}
+.kit .th button.pk{opacity:1;box-shadow:0 0 0 2px var(--bg),0 0 0 4.5px var(--acc)}
+.th svg{position:absolute;right:3px;top:3px;width:20px;height:20px;padding:2px;border-radius:10px;background:var(--acc);color:#fff}
+/* 排序 */
+.so{position:relative;display:flex;align-items:center;gap:12px;border:1.5px solid var(--line);border-radius:14px;background:var(--card);margin-bottom:8px;padding:6px 4px 6px 14px;min-height:56px}
+.so.up{z-index:2;border-color:var(--acc);box-shadow:0 8px 24px rgba(0,0,0,.2)}
+.so:not(.up){transition:transform .18s}
+.so img{width:64px;height:40px;object-fit:cover;border-radius:7px;flex:none}
+.so span{flex:1;min-width:0;line-height:1.4}
+.so small{display:block;color:var(--mute)}
+.so em{font-style:normal;color:var(--mute);font-variant-numeric:tabular-nums;width:18px;flex:none}
+.kit .so button{border:0;background:none;width:48px;height:44px;padding:0;touch-action:none;color:var(--mute);display:flex;align-items:center;justify-content:center;flex:none;cursor:grab}
+/* 圈选 */
+.rs{position:relative;border-radius:12px;touch-action:none;user-select:none;-webkit-user-select:none;cursor:crosshair;background:#111;min-height:60px}
+.rs>img{display:block;width:100%;border-radius:12px;pointer-events:none}
+.rs .bx{position:absolute;border:2.5px solid #ffcf4a;background:rgba(255,207,74,.12);border-radius:4px;cursor:move}
+.rs .bx em{position:absolute;left:-2.5px;top:-2.5px;min-width:22px;text-align:center;background:#ffcf4a;color:#1f1e1d;font-style:normal;font-size:13px;line-height:20px;font-weight:600;border-radius:4px 0 4px 0}
+.rs .bx i{position:absolute;right:-19px;bottom:-19px;width:38px;height:38px;cursor:nwse-resize;display:none}
+.rs .bx i::after{content:"";position:absolute;inset:12px;border-radius:7px;background:#ffcf4a;border:2px solid #1f1e1d}
+.rs .bx.on i{display:block}
+.rn{display:flex;gap:8px;align-items:center;margin-top:10px}
+.rn em{font-style:normal;background:#ffcf4a;color:#1f1e1d;width:24px;height:24px;border-radius:6px;text-align:center;line-height:24px;font-size:14px;font-weight:600;flex:none}
+.kit .rn input{margin:0;flex:1}
+.kit .rn button{border:0;background:none;color:var(--mute);width:42px;padding:0;flex:none;display:flex;align-items:center;justify-content:center}
+/* 表格：AI 拿不准的格子标黄，改过的字变色 */
+.et td{padding:3px!important}
+.et td.ro{padding:8px 10px!important;color:var(--mute);font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kit .et :is(textarea,input,select){border:1.5px solid transparent;border-radius:9px;background:none;margin:0;min-height:42px;padding:8px;line-height:1.45}
+.kit .et textarea{field-sizing:content;min-width:150px;resize:none;display:block}
+.kit .et .fl :is(textarea,input,select){background:var(--flag)}
+.kit .et .ed :is(textarea,input,select){color:var(--acc)}
+.kit .et :is(textarea,input,select):focus{border-color:var(--acc);background:var(--card)}
+.et tr.del td{opacity:.4;text-decoration:line-through}
+.kit .et button{border:0;background:none;padding:0;width:38px;color:var(--mute);display:flex;align-items:center;justify-content:center}
+.kit .et input[type=number]{width:68px}
+.kit .et input[type=checkbox]{float:none;display:block;margin:6px;padding:0;min-height:0}

@@ -23,6 +23,8 @@ export interface FakeAdapter extends Adapter {
   quotaCalls: number;
   /** find 故意慢一点（毫秒）：测「这一轮刚结束、下一轮还没起」的空档 */
   findDelay: number;
+  /** 设了就让下一次 start 同步抛这个错（像 CLI 起不来）：测发送失败的收尾 */
+  failStart: string | null;
   /** 造一个已经存在的会话（有文件） */
   seed(s: { id?: string; cwd: string; title?: string; group?: string; mtimeMs?: number; model?: string }): string;
   /** 进程起来、信号处理装好了 */
@@ -41,10 +43,10 @@ const SCRIPTS: Record<string, string> = {
   fail: 'process.exit(3)',
 };
 
-export function createFake(o: { dir: string; id?: string; name?: string; ultra?: boolean; quota?: boolean; available?: boolean }): FakeAdapter {
+export function createFake(o: { dir: string; id?: string; name?: string; ultra?: boolean; quota?: boolean; panels?: boolean; available?: boolean }): FakeAdapter {
   fs.mkdirSync(o.dir, { recursive: true });
   const id = o.id ?? 'fake';
-  const caps: Capabilities = { quota: !!o.quota, compact: true, ultra: !!o.ultra };
+  const caps: Capabilities = { quota: !!o.quota, compact: true, ultra: !!o.ultra, panels: !!o.panels };
   const sessions = new Map<string, FakeSession>();
   const procs = new Map<string, ChildProcess>();
   const upWaiters = new Map<string, Promise<void>>();
@@ -52,7 +54,7 @@ export function createFake(o: { dir: string; id?: string; name?: string; ultra?:
   const exists = (s: FakeSession) => fs.existsSync(s.file);
 
   const a: FakeAdapter = {
-    id, name: o.name ?? 'Fake', caps, sessions, procs, calls: [], reads: [], quotaCalls: 0, findDelay: 0,
+    id, name: o.name ?? 'Fake', caps, sessions, procs, calls: [], reads: [], quotaCalls: 0, findDelay: 0, failStart: null,
     available: () => o.available !== false,
     async models() {
       return { models: [{ id: 'fast', label: 'Fast' }, { id: 'smart', label: 'Smart' }], def: { model: 'fast', effort: 'high' } };
@@ -80,6 +82,7 @@ export function createFake(o: { dir: string; id?: string; name?: string; ultra?:
     },
     start(req: RunRequest, on: RunEvents) {
       a.calls.push(req);
+      if (a.failStart) { const m = a.failStart; a.failStart = null; throw new Error(m); }
       const text = req.text;
       const mode = /^(slow|stubborn)/.exec(text)?.[1] ?? (text.startsWith('fail-ready') ? 'fail' : text.startsWith('late-ready') ? 'late' : 'quick');
       const sid = req.id ?? crypto.randomUUID();

@@ -9,7 +9,7 @@ Use the **Claude Code / Codex / pi** already on your computer from your phone. A
 - **See results inline.** Images, audio, video, live web page previews, md / csv cards.
 - **Send while it runs.** Queue, send now, stop. Reconnects and retries never run a message twice.
 - **Attach things.** Photos (HEIC is converted on the phone) and any file; you can hit send before the upload finishes.
-- **Read-only sharing.** Freeze a session into a static page with a link that expires after 7 days.
+- **Throwaway apps the agent builds (panels).** While the agent works it can open a panel beside the chat — choices, sliders, image picking, drag-to-order, tables, or raw HTML in a sandboxed iframe. You fiddle with it, the agent keeps working; nothing wakes it until you hit submit, which sends the result back as a message. A right-hand column on desktop, a corner button that flips the whole page on a phone; up to 3 per session. Claude and Codex only.
 - **Three backends, one UI.** Whatever is installed shows up. A new backend is [one adapter file](docs/architecture.md#加一个后端).
 - No runtime dependencies, no build step.
 
@@ -58,7 +58,7 @@ You can also listen on a LAN address (`"host": "192.168.x.x"`), but that is plai
 - Every entrance needs the key, localhost included. Writes check their origin, so other web pages cannot send requests for you.
 - Put HTTPS in front before exposing it to the internet.
 - Claude runs in `auto` permission mode and Codex may only write to the working directory by default. There is no "approve" button in the page; loosening this is a config change.
-- Once logged in, non-hidden files under your home directory are readable (inline images and previews need that).
+- Once logged in, non-hidden files under your home directory are readable (inline images and previews need that). Panel HTML runs in a sandboxed iframe (`allow-scripts` only, no network), and panels may only reference images inside the session's working directory.
 - Share links need no login and contain the session's text, images and the documents linked in replies.
 
 Please report vulnerabilities through [GitHub private reporting](https://github.com/Chr0mium24/agent-mini/security/advisories/new).

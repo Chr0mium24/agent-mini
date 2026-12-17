@@ -33,6 +33,8 @@ const CHUNK = 6 * 1024 * 1024;
 const MAX_ITEMS = 600;
 const MIME_EXT: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' };
 const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
+/** -c 的值按 TOML 解析：JSON 字符串就是合法的 TOML 基本字符串（引号、反斜杠、换行、控制字符都转义了） */
+const tomlStr = (s: string): string => JSON.stringify(s);
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 // 页面的转盘是 4 列 × 5 档：每个系列（Astra / Sol / Terra / Luna）取最新的一个；拿不到模型表时用这个兜底
@@ -334,6 +336,12 @@ export const createCodex: CreateAdapter = (host: AdapterHost): Adapter => {
     args.push('--json', '--skip-git-repo-check');
     if (model) args.push('-m', model);
     if (effort) args.push('-c', `model_reasoning_effort="${effort}"`);
+    // 面板：-c 逐项给出 MCP 服务器（streamable HTTP，口令在地址里；工具直接放行，exec 里没人能批），说明走 developer_instructions
+    if (req.panel) {
+      const { name, url, instructions } = req.panel, k = `mcp_servers.${name}`;
+      args.push('-c', `${k}.url=${tomlStr(url)}`, '-c', `${k}.default_tools_approval_mode="approve"`,
+        '-c', `${k}.startup_timeout_sec=15`, '-c', `${k}.tool_timeout_sec=120`, '-c', `developer_instructions=${tomlStr(instructions)}`);
+    }
     if (sandbox === 'bypass') args.push('--dangerously-bypass-approvals-and-sandbox');
     else args.push('-c', `sandbox_mode="${sandbox}"`, '-c', 'approval_policy="never"');   // exec 非交互，本来就没人批；resume 没有 -s，所以统一用 -c
     for (const im of req.images) args.push('--image=' + im.path);   // 用 = 绑住：-i 在 exec 里是「后面全吃掉」的可变参数
@@ -478,7 +486,7 @@ export const createCodex: CreateAdapter = (host: AdapterHost): Adapter => {
   return {
     id: 'codex',
     name: 'Codex',
-    caps: { quota: true, compact: false, ultra: false },
+    caps: { quota: true, compact: false, ultra: false, panels: true },
     available: () => bin() !== null && fs.existsSync(home),
     models,
     list,

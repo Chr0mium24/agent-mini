@@ -1,0 +1,9 @@
+/* HTML 面板的页面（iframe 里）：这里没有聊天页的变量，所以先给一套默认的明暗配色，页面加载后会用 postMessage 把当前的真实配色（含后端配色）换进来。
+   服务器把这份和 panel-kit.css 内联进 iframe 的文档。 */
+:root{--bg:#faf9f5;--ink:#1f1e1d;--mute:#77746c;--line:#e6e2d8;--bubble:#efece3;--card:#fff;--acc:#c15f3c;--accbg:#c15f3c1c;--wave:#b9b4a6;--ok:#3f7d58;--err:#b3362c;--flag:#f3d98b66}
+@media(prefers-color-scheme:dark){:root{--bg:#1f1e1c;--ink:#ecebe6;--mute:#9d998f;--line:#383632;--bubble:#33312d;--card:#2a2926;--acc:#e0805c;--accbg:#e0805c26;--wave:#68645b;--ok:#7dbb95;--err:#f0776c;--flag:#8a6d1f66}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+button,input,textarea,select{font:inherit;color:inherit}
+body.kit{margin:0;padding:14px 18px 20px;background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,"PingFang SC","Noto Sans SC",sans-serif}

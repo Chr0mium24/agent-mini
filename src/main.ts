@@ -15,6 +15,7 @@ import type { Auth } from './auth.ts';
 import { ConfigError, loadConfig } from './config.ts';
 import type { Config, Listen } from './contracts.ts';
 import { createFiles } from './files.ts';
+import { createPanels } from './panels/index.ts';
 import { createHttp } from './http.ts';
 import type { Http } from './http.ts';
 import { createMedia } from './media.ts';
@@ -23,7 +24,7 @@ import type { Runs } from './runs.ts';
 import { createSessions } from './sessions.ts';
 import { createShares } from './share.ts';
 import { createState, ensureDataDir } from './state.ts';
-import type { Media, Sessions, Shares, State } from './contracts.ts';
+import type { Media, Panels, Sessions, Shares, State } from './contracts.ts';
 
 const RT = { requestTimeout: 30 * 60e3 };   // 大附件走慢链路要传很久，Node 默认 5 分钟就 408
 const LOOPBACK = new Set(['127.0.0.1', '::1', 'localhost']);
@@ -57,7 +58,7 @@ export function createAdapters(config: Config, state: State, media: Media, regis
 
 export interface ListenInfo { host: string; port: number; filePort: number; tls: boolean }
 export interface App {
-  auth: Auth; state: State; sessions: Sessions; runs: Runs; media: Media; shares: Shares; http: Http;
+  auth: Auth; state: State; sessions: Sessions; runs: Runs; media: Media; shares: Shares; panels: Panels; http: Http;
   adapters: Adapter[];
   listen(): Promise<ListenInfo[]>;
   close(): Promise<void>;
@@ -78,11 +79,15 @@ export function createApp(config: Config, o: AppOptions = {}): App {
   const adapters = o.adapters ?? createAdapters(config, state, media);
   const table = createRunTable();
   const sessions = createSessions({ adapters, state, table });
-  const runs = createRuns({ state, sessions, media, table });
   const files = createFiles({ config, media });
+  // 面板要往会话的 SSE 推事件，runs 要向面板要这一轮的 MCP 入口：互相要，所以事件走一个先占位、后接上的小转手
+  const bus = { emit: (_id: string, _ev: object): void => {} };
+  const panels = createPanels({ dataDir: config.dataDir, resolveFile: files.resolve, emit: (id, ev) => bus.emit(id, ev) });
+  const runs = createRuns({ state, sessions, media, table, panels });
+  bus.emit = runs.emit;
   const shares = createShares({ config, state, read: sessions.read, resolveFile: files.resolve, media, hostOk: auth.hostOk });
   const publicDir = o.publicDir ?? path.join(import.meta.dirname, '..', 'public');
-  const web = createHttp({ config, auth, state, sessions, runs, media, files, shares, publicDir });
+  const web = createHttp({ config, auth, state, sessions, runs, media, files, shares, panels, publicDir });
 
   const servers: Server[] = [];
   const timers: NodeJS.Timeout[] = [];
@@ -108,6 +113,7 @@ export function createApp(config: Config, o: AppOptions = {}): App {
   async function listen(): Promise<ListenInfo[]> {
     const infos: ListenInfo[] = [];
     try {
+      await panels.listen();   // 面板的 MCP 服务：随机端口、只绑 127.0.0.1
       for (const l of config.listen) {
         const tls = l.tls ? readTls(l) : null;
         const make = (h: Http['main']) => (tls ? https.createServer({ ...tls, ...RT }, h) : http.createServer(RT, h));
@@ -146,10 +152,11 @@ export function createApp(config: Config, o: AppOptions = {}): App {
   async function close(): Promise<void> {
     for (const t of timers.splice(0)) clearInterval(t);
     await Promise.all(servers.splice(0).map((s) => new Promise<void>((done) => { s.close(() => done()); s.closeAllConnections(); })));
+    await panels.close();
     await state.flush();
   }
 
-  return { auth, state, sessions, runs, media, shares, http: web, adapters, listen, close };
+  return { auth, state, sessions, runs, media, shares, panels, http: web, adapters, listen, close };
 }
 
 /** 登录链接：每个监听一个（监听 0.0.0.0 就按这台机器的各个地址展开），加上 publicUrls */

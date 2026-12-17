@@ -10,8 +10,9 @@ import { promisify } from 'node:util';
 import { pipeline } from 'node:stream';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Auth } from './auth.ts';
-import type { Config, Files, Media, Sessions, Shares, State } from './contracts.ts';
+import type { Config, Files, Media, PanelSave, Panels, Sessions, Shares, State } from './contracts.ts';
 import { mimeOf } from './files.ts';
+import { FRAME_CSP } from './panels/frame.ts';
 import { IMG_MIME, SHA1 } from './media.ts';
 import { UUID } from './runs.ts';
 import type { Runs } from './runs.ts';
@@ -160,6 +161,7 @@ export interface HttpDeps {
   media: Media;
   files: Files;
   shares: Shares;
+  panels: Panels;
   publicDir: string;
 }
 export interface Http {
@@ -174,7 +176,7 @@ interface Ctx { req: IncomingMessage; res: ServerResponse; u: URL }
 type Handler = (c: Ctx) => Promise<void> | void;
 
 export function createHttp(deps: HttpDeps): Http {
-  const { config, auth, sessions, runs, media, files, shares } = deps;
+  const { config, auth, sessions, runs, media, files, shares, panels } = deps;
   const st = createStatic(deps.publicDir);
   const NATIVE_IMG = new Set(Object.values(IMG_MIME));
 
@@ -372,6 +374,72 @@ export function createHttp(deps: HttpDeps): Http {
   };
   const unshare: Handler = async ({ req, res }) => void await json(req, res, { ok: await shares.drop(str((await readJson(req)).t)) });
 
+  // ---------- 面板 ----------
+  // 只有 caps.panels 的后端有面板；会话不存在或后端不支持，读接口回「没有」，写接口回 404
+  async function panelBackend(id: string): Promise<string | null> {
+    if (!UUID.test(id)) throw httpErr(400, 'bad id');
+    const a = await sessions.adapterOf(id);
+    return a && a.caps.panels ? a.id : null;
+  }
+  const panelList: Handler = async ({ req, res, u }) => {
+    const id = u.searchParams.get('id') || '', b = await panelBackend(id);
+    await json(req, res, b ? await panels.snapshot(b, id) : { panels: [], cur: '' });
+  };
+  /** 页面发来的存盘：只收动过的字段（形状见 contracts.ts 的 PanelSave） */
+  const panelSaveOf = (b: Record<string, unknown>): PanelSave => ({
+    from: str(b.from), cur: str(b.cur) || undefined, panels: isObj(b.panels) ? (b.panels as PanelSave['panels']) : {},
+  });
+  const panelState: Handler = async ({ req, res }) => {
+    const b = await readJson(req), id = str(b.id), bk = await panelBackend(id);
+    if (!bk) return void await json(req, res, { error: 'no panels' }, 404);
+    await panels.save(bk, id, panelSaveOf(b));
+    await json(req, res, { ok: true });
+  };
+  // 提交：存最后的选择、标记已提交、存档，再把结果当一条消息发给这个会话（正在跑就排队）。发不出去就撤回「已提交」
+  const panelSubmit: Handler = async ({ req, res }) => {
+    const b = await readJson(req), id = str(b.id), pid = str(b.panel), bk = await panelBackend(id);
+    if (!bk) return void await json(req, res, { error: 'no panels' }, 404);
+    const r = await panels.submit(bk, id, pid, panelSaveOf(b));
+    const cid = /^[\w-]{4,40}$/.test(str(b.cid)) ? str(b.cid) : 'p' + crypto.randomBytes(6).toString('hex');
+    const msg = { id, text: r.text, cid, b: bk, model: b.model, effort: b.effort, ultra: b.ultra };
+    try {
+      let sent;
+      try { sent = await runs.send({ ...msg, queue: runs.table.has(id) }); }
+      catch (e) { if ((e as { code?: number }).code !== 409) throw e; sent = await runs.send({ ...msg, queue: true }); }   // 刚好有一轮起来了
+      await json(req, res, { ...sent, ok: true, text: r.text, name: r.name, cid });
+    } catch (e) { await panels.unsubmit(bk, id, pid); throw e; }
+  };
+  const panelClose: Handler = async ({ req, res }) => {
+    const b = await readJson(req), id = str(b.id), bk = await panelBackend(id);
+    await json(req, res, { ok: bk ? await panels.closePanel(bk, id, str(b.panel)) : false });
+  };
+  // HTML 面板的页面：装进 <iframe sandbox="allow-scripts">。头里自带 sandbox 和严格的 CSP（见 panels/frame.ts）；浏览器说它不是在 iframe 里打开的就不给
+  const panelFrame: Handler = async ({ req, res, u }) => {
+    const dest = req.headers['sec-fetch-dest'];
+    if (dest && dest !== 'iframe') return plain(res, 403, 'forbidden');
+    const id = u.searchParams.get('id') || '', bk = await panelBackend(id);
+    const [css, kit, js] = await Promise.all(['css/panel-frame.css', 'css/panel-kit.css', 'js/panel/inframe.js'].map(async (rel) => {
+      const a = await st.lookup(rel);
+      return a ? (await st.raw(a)).toString('utf8') : '';
+    }));
+    const doc = bk ? await panels.frame(bk, id, u.searchParams.get('p') || '', { css: css + '\n' + kit, js: js! }) : null;
+    if (doc === null) return plain(res, 404, 'not found');
+    await sendBody(req, res, 200, doc, 'text/html; charset=utf-8', {
+      'Cache-Control': 'no-store', 'Content-Security-Policy': FRAME_CSP, 'Referrer-Policy': 'no-referrer',
+    });
+  };
+  // 面板里的图片：和 /api/fimg 一样只给图片，但另外要求落在这个会话的工作目录里
+  const panelFile: Handler = async ({ req, res, u }) => {
+    const id = u.searchParams.get('id') || '', bk = await panelBackend(id);
+    const f = bk ? await panels.file(bk, id, u.searchParams.get('p') || '') : { error: 'no panels' };
+    if ('error' in f) return plain(res, 404, 'not found');
+    res.writeHead(200, {
+      'Content-Type': f.mime, 'Content-Length': f.size, 'Cache-Control': 'private, max-age=20', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': 'sandbox',
+    });
+    if (req.method === 'HEAD') return void res.end();
+    pipeline(fs.createReadStream(f.path), res, () => {});
+  };
+
   const build: Handler = async ({ req, res }) => void await json(req, res, { b: await st.build() });
 
   // 方法 + 路径 → 处理函数。open = 不用登录（页面自己在里面判断）
@@ -389,6 +457,12 @@ export function createHttp(deps: HttpDeps): Http {
     'GET /api/fimg': { run: fimg },
     'GET /api/img': { run: img },
     'GET /api/shares': { run: shareList },
+    'GET /api/panel': { run: panelList },
+    'GET /api/panel/frame': { run: panelFrame },
+    'GET /api/panel/file': { run: panelFile },
+    'POST /api/panel/state': { run: panelState },
+    'POST /api/panel/submit': { run: panelSubmit },
+    'POST /api/panel/close': { run: panelClose },
     'POST /api/upload': { run: upload },
     'POST /api/file': { run: file },
     'POST /api/send': { run: send },

@@ -8,8 +8,10 @@ import { createAuth } from '../../src/auth.ts';
 import { startServer } from '../fakes/harness.ts';
 
 const API_GET = ['/api/build', '/api/sessions', '/api/dirs', '/api/session?id=00000000-0000-4000-8000-000000000000', '/api/stream', '/api/quota',
-  '/api/fimg?p=/etc/hosts', '/api/img?s=' + '0'.repeat(40), '/api/shares?id=00000000-0000-4000-8000-000000000000', '/a/abc/js/app.js', '/index.html', '/nope'];
-const API_POST = ['/api/send', '/api/stop', '/api/now', '/api/unqueue', '/api/share', '/api/unshare', '/api/upload', '/api/file'];
+  '/api/fimg?p=/etc/hosts', '/api/img?s=' + '0'.repeat(40), '/api/shares?id=00000000-0000-4000-8000-000000000000',
+  '/api/panel?id=00000000-0000-4000-8000-000000000000', '/api/panel/frame?id=00000000-0000-4000-8000-000000000000&p=x', '/api/panel/file?id=00000000-0000-4000-8000-000000000000&p=x', '/a/abc/js/app.js', '/index.html', '/nope'];
+const API_POST = ['/api/send', '/api/stop', '/api/now', '/api/unqueue', '/api/share', '/api/unshare', '/api/upload', '/api/file',
+  '/api/panel/state', '/api/panel/submit', '/api/panel/close'];
 
 describe('没登录：什么都不给', () => {
   it('所有接口 401；/ 给登录页；登录页写着怎么拿链接，名字用 config.name', async () => {

@@ -90,7 +90,7 @@ describe('pi 列表和模型', () => {
     assert.equal(p.available(), true);
     assert.equal(make({ bin: path.join(root, 'nope') }).a.available(), false);
     assert.equal(make({ home: path.join(root, 'no-home') }).a.available(), false);
-    assert.deepEqual(p.caps, { quota: false, compact: false, ultra: false });
+    assert.deepEqual(p.caps, { quota: false, compact: false, ultra: false, panels: false });
   });
 
   it('models：默认挑 pi 里真有的；一个都没有就用 pi 自己报的；config 写了就照它；默认值来自 settings.json', async () => {

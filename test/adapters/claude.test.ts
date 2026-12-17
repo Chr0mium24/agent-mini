@@ -42,6 +42,8 @@ const make = (options: Record<string, unknown> = {}): { a: Adapter; host: FakeHo
   return { a: createClaude(host), host };
 };
 const noOwn = () => undefined;
+const PANEL = { name: 'minipanel', url: 'http://127.0.0.1:41234/mcp/TOKENTOKENTOKENTOKENTOKENTOKEN12', tools: ['open_panel', 'read_panel'], instructions: '你手里有「面板」。\n第二行 "引号" 和 \\ 反斜杠' };
+
 
 describe('claude 列表', () => {
   it('第一句就带大图的会话也要列出来', async () => {
@@ -134,7 +136,7 @@ describe('claude 列表', () => {
     assert.equal(m.models.length, 4);
     assert.deepEqual(m.def, { model: 'claude-opus-5-5', effort: 'high' });
     assert.deepEqual((await make({ model: 'claude-haiku-5-5', effort: 'low' }).a.models()).def, { model: 'claude-haiku-5-5', effort: 'low' });
-    assert.deepEqual(make().a.caps, { quota: true, compact: true, ultra: true });
+    assert.deepEqual(make().a.caps, { quota: true, compact: true, ultra: true, panels: true });
   });
 });
 
@@ -337,6 +339,29 @@ describe('claude 跑一轮', () => {
     assert.equal((t.items[1] as { t: string }).t, 'Hello world\n\nSecond part');
     assert.equal(t.ctx?.win, 200000);
     assert.ok((await a.list(noOwn)).some((x) => x.id === r.id));
+  });
+
+  it('面板：这一轮带 MCP 配置（HTTP、口令在地址里）、放行这些工具、说明追加进系统提示；不带 panel 就一样都没有', async () => {
+    const dump = path.join(root, 'dump-panel.json');
+    process.env.FAKE_DUMP = dump;
+    const { a } = make();
+    await run(a, 'no panel');
+    const plain = JSON.parse(fs.readFileSync(dump, 'utf8'));
+    for (const f of ['--mcp-config', '--allowedTools', '--strict-mcp-config']) assert.ok(!plain.args.includes(f), f);
+    assert.ok(!plain.args[plain.args.indexOf('--append-system-prompt') + 1].includes('面板'));
+    await run(a, 'with panel', { panel: PANEL });
+    delete process.env.FAKE_DUMP;
+    const d = JSON.parse(fs.readFileSync(dump, 'utf8'));
+    assert.deepEqual(JSON.parse(d.args[d.args.indexOf('--mcp-config') + 1]), { mcpServers: { minipanel: { type: 'http', url: PANEL.url } } });
+    assert.equal(d.args[d.args.indexOf('--allowedTools') + 1], 'mcp__minipanel__open_panel,mcp__minipanel__read_panel');
+    const sys = d.args[d.args.indexOf('--append-system-prompt') + 1] as string;
+    assert.ok(sys.includes('minimal web client'), '原来的系统提示还在');
+    assert.ok(sys.endsWith(PANEL.instructions), '面板说明追加在后面');
+    assert.ok(!d.args.includes('--strict-mcp-config'), '用户自己配的 MCP 照旧能用');
+    // 权限模式不被面板改动
+    assert.equal(d.args[d.args.indexOf('--permission-mode') + 1], 'auto');
+    // 可变参数后面紧跟的都是选项，不会吞掉别的
+    for (const f of ['--mcp-config', '--allowedTools']) assert.ok(d.args[d.args.indexOf(f) + 2].startsWith('--'), f);
   });
 
   it('续聊：--resume；ultra、权限模式、默认模型；坏的模型名换成默认', async () => {

@@ -358,7 +358,7 @@ export const createPi: CreateAdapter = (host: AdapterHost): Adapter => {
     id: 'pi',
     name: 'pi',
     // 配了 opencode-go 的 key 才报额度：没配的后端页面不画额度圈
-    caps: { get quota() { return goKey() !== null; }, compact: false, ultra: false },
+    caps: { get quota() { return goKey() !== null; }, compact: false, ultra: false, panels: false },
     available: () => bin() !== null && fs.existsSync(home),
     models,
     list,

@@ -1,9 +1,10 @@
-// 左上角后端切换键：只有 1 个后端时隐藏；2 个像翻硬币；3 个以上每点一次换到下一个。
+// 左上角后端切换键：只有 1 个后端时隐藏；短按换到下一个（硬币翻半圈，2 个后端时来回翻）。
 // 键是个两面的硬币（.bf 正面 / .bb 背面）。始终是「看得见的那面 = 当前后端，看不见的那面 = 下一个后端」，
 // 所以点一下往同一个方向翻半圈，翻过去就是下一个的图标；翻完（看不见的那面换成再下一个）见 settle()
-// 配了 3 个后端时长按弹出固定的扇形菜单（.fan）：手指拖到哪个后端上松手就切到哪个，没配置的后端不会出现
+// 配了 3 个后端时长按 120ms 弹出固定位置的扇形菜单（.fan）：手指拖到哪个后端上松手就切到哪个，没配置的后端不会出现
+// 按住 1.5 秒进入混合模式：各后端的图标飞到各自会话前面，全部后端的会话混在一个列表里（点左上角或再按 1.5 秒退出）
 import { RM, S, isDesk, listShown, lsJSON } from './state.js';
-import { $, anim, buzz, esc } from './util.js';
+import { $, $$, anim, buzz, esc } from './util.js';
 import { BN, applyTheme, bkName, hasBk, iconHTML, nextBk, selFor, syncThemeColor } from './backends.js';
 import { GR } from './dial.js';
 import { renderInput } from './composer.js';
@@ -18,7 +19,7 @@ let settleT = 0;
 function settle() {
   clearTimeout(settleT); settleT = 0;
   setFace(faceOf(S.turns + 1), nextBk());
-  $('#bkBtn').setAttribute('aria-label', '切换到 ' + bkName(nextBk()));
+  $('#bkBtn').setAttribute('aria-label', S.mix ? '退出混合模式' : '切换到 ' + bkName(nextBk()));
 }
 // 图标每次都往同一个方向翻半圈（像翻硬币），不来回摆
 function setTurn(n, instant) {
@@ -61,6 +62,7 @@ export function setBk(b, keepCur) {
   renderRing();
 }
 function switchBk(to) {
+  if (S.mix) return;
   if (S.vtDone && !S.swapping) return;   // 页面过渡中再点不理；切换动画放到一半再点 = 掐掉它、马上切到下一个
   if (S.swapT) { try { S.swapT.skipTransition(); } catch {} }
   const nb = typeof to === 'string' && hasBk(to) ? to : nextBk();
@@ -84,26 +86,21 @@ function switchBk(to) {
 }
 
 // ---------- 长按扇形菜单 ----------
-// 3 个后端各占一个固定位置（角度从水平向右往下量）；扇形只在 3 个后端都配置了的时候弹
+// 3 个后端各占一个固定位置（角度从水平向右往下量）；扇形只在 3 个后端都配置了的时候弹。没有底
 const FAN_A = [14, 45, 76];
-const FAN_R = 84, FAN_R0 = 26, FAN_R1 = 112, FAN_A0 = -8, FAN_A1 = 98, FAN_ITEM = 46, FAN_HOLD = 240;
+const FAN_R = 84, FAN_R0 = 26, FAN_A0 = -8, FAN_A1 = 98, FAN_ITEM = 46, FAN_HOLD = 120, MIX_HOLD = 1500;
 const FAN = { open: false, idx: -1, cx: 0, cy: 0 };
-function fanPos(rad, deg) {
-  const a = deg * Math.PI / 180;
-  return [FAN.cx + rad * Math.cos(a), FAN.cy + rad * Math.sin(a)];
-}
+const fanPos = (rad, deg) => { const a = deg * Math.PI / 180; return [FAN.cx + rad * Math.cos(a), FAN.cy + rad * Math.sin(a)]; };
 function fanBuild() {
   const el = $('#fan'), r = $('#bkBtn').getBoundingClientRect();
   FAN.cx = r.left + r.width / 2; FAN.cy = r.top + r.height / 2;
   const f = (n) => n.toFixed(1);
-  const p0 = fanPos(FAN_R0, FAN_A0), p1 = fanPos(FAN_R0, FAN_A1), q0 = fanPos(FAN_R1, FAN_A0), q1 = fanPos(FAN_R1, FAN_A1);
-  let h = `<svg class="fsv" aria-hidden="true"><path class="fw" d="M${f(p0[0])} ${f(p0[1])}A${FAN_R0} ${FAN_R0} 0 0 1 ${f(p1[0])} ${f(p1[1])}L${f(q1[0])} ${f(q1[1])}A${FAN_R1} ${FAN_R1} 0 0 0 ${f(q0[0])} ${f(q0[1])}Z"/></svg>`;
+  let h = '';
   S.backends.forEach((b, i) => {
     const [x, y] = fanPos(FAN_R, FAN_A[i]);
     h += `<div class="fi${b.id === S.bk ? ' cur' : ''}" data-b="${esc(b.id)}" style="left:${f(x - FAN_ITEM / 2)}px;top:${f(y - FAN_ITEM / 2)}px">${iconHTML(b.id)}</div>`;
   });
   el.innerHTML = h;
-  const svg = el.querySelector('.fsv'); if (svg) svg.style.transformOrigin = `${f(FAN.cx)}px ${f(FAN.cy)}px`;
 }
 // 手指在哪一个扇区里（按角度分，半径内都算）；不在扇形里返回 -1
 function fanAt(x, y) {
@@ -130,80 +127,233 @@ function fanOpen(e) {
   el.hidden = false;
   $('#bkBtn').classList.add('fanon');
   buzz(10);
-  if (!RM) {
-    anim(el.querySelector('.fsv'), [{ transform: 'scale(.2)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 190, easing: 'cubic-bezier(.25,1.25,.5,1)' });
-    for (const [i, x] of [...el.querySelectorAll('.fi')].entries()) anim(x, [{ transform: 'scale(.25)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 190, delay: i * 26, easing: 'cubic-bezier(.25,1.25,.5,1)', fill: 'backwards' });
-  }
+  if (!RM) for (const [i, x] of [...el.querySelectorAll('.fi')].entries())
+    anim(x, [{ transform: 'scale(.25)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 130, delay: i * 14, easing: 'cubic-bezier(.25,1.25,.5,1)', fill: 'backwards' });
   fanHover(e);
 }
-// 关掉扇形；选了后端（id）就切过去。选了立刻收起（切换动画从图标铺开时不该还看得见扇形），没选才缩回去
+// 关掉扇形；选了后端（id）就切过去。选了立刻收起，没选才缩回去
 function fanClose(id) {
   if (!FAN.open) return;
   FAN.open = false;
   const el = $('#fan');
   $('#bkBtn').classList.remove('fanon');
   const hide = () => { if (!FAN.open) { el.hidden = true; el.innerHTML = ''; } };
-  if (id) { hide(); if (id !== S.bk) switchBk(id); return; }
+  if (id) {
+    hide();
+    if (S.mix) {   // 混合模式里选后端：先退出混合再切
+      S.mix = false; exitSeq++;
+      brandMix(false);
+      if (id !== S.bk) switchBk(id); else if (S.list) renderList();
+      return;
+    }
+    if (id !== S.bk) switchBk(id);
+    return;
+  }
   if (RM) { hide(); return; }
-  const a = anim(el.querySelector('.fsv'), [{ transform: 'none', opacity: 1 }, { transform: 'scale(.2)', opacity: 0 }], { duration: 130, easing: 'ease-in' });
-  for (const x of el.querySelectorAll('.fi')) anim(x, [{ transform: 'none', opacity: 1 }, { transform: 'scale(.4)', opacity: 0 }], { duration: 120, easing: 'ease-in' });
-  if (a) a.finished.then(hide, hide); else hide();
+  let last = null;
+  for (const x of el.querySelectorAll('.fi')) last = anim(x, [{ transform: 'none', opacity: 1 }, { transform: 'scale(.4)', opacity: 0 }], { duration: 120, easing: 'ease-in' });
+  if (last) last.finished.then(hide, hide); else hide();
   setTimeout(hide, 170);   // 动画被取消 / 没跑时也保证收起来
+}
+
+// ---------- 左上角图标：普通（硬币）/ 混合模式（虚线空位） ----------
+function brandMix(on) {
+  const br = $('#bkBtn'), mx = $('#bkMix');
+  if (on) {
+    if (mx.dataset.on !== '1') {
+      mx.dataset.on = '1';
+      mx.innerHTML = iconHTML('mix');
+      if (!RM) {
+        // 旧图标在按钮上缩小消失，虚线空位转着长出来
+        const vis = faceOf(S.turns);
+        const ghost = document.createElement('span');
+        ghost.className = 'mxghost'; ghost.dataset.b = vis.dataset.b || '';
+        ghost.innerHTML = vis.innerHTML;
+        br.appendChild(ghost);
+        const g = anim(ghost, [{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(.15)', opacity: 0 }], { duration: 90, easing: 'ease-in', fill: 'forwards' });
+        const rm = () => ghost.remove();
+        if (g) g.finished.then(rm, rm); else rm();
+        anim(mx, [{ transform: 'scale(.15) rotate(-90deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 150, delay: 30, easing: 'cubic-bezier(.25,1.3,.45,1)', fill: 'backwards' });
+      }
+    }
+    br.classList.add('mix');
+    settle();
+  } else {
+    if (mx.dataset.on !== '1' && !br.classList.contains('mix')) return;
+    delete mx.dataset.on;
+    br.classList.remove('mix');
+    if (!RM) {
+      const bc = $('.bc', br), rot = S.turns * 180;
+      anim(bc, [{ transform: `rotateY(${rot}deg) scale(.25)`, opacity: 0 }, { transform: `rotateY(${rot}deg)`, opacity: 1 }], { duration: 150, easing: 'cubic-bezier(.25,1.3,.45,1)' });
+    }
+    settle();
+  }
+}
+
+// ---------- 混合模式：按住 1.5 秒，图标飞到各自会话前面，全部后端的会话混在一个列表 ----------
+let flightSeq = 0, exitSeq = 0;
+function iconGeom(el) {
+  const r = el.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: parseFloat(getComputedStyle(el).width) || r.width };
+}
+// 飞行图标：到点才创建（不在起飞前显形，免得同一个出发点叠好几个克隆、看着像残影）；起飞和落地都和原图标一样大
+function flyClone(icon, from, to, delay, dur, easing, opacityEnd, onLand) {
+  const size = from.w, k = (to.w / size).toFixed(4), seq = flightSeq;
+  const launch = () => {
+    if (seq !== flightSeq) return;
+    const layer = $('#flight');
+    const fly = document.createElement('div');
+    fly.className = 'fly';
+    fly.style.width = fly.style.height = size.toFixed(1) + 'px';
+    fly.style.left = (from.x - size / 2).toFixed(1) + 'px';
+    fly.style.top = (from.y - size / 2).toFixed(1) + 'px';
+    fly.innerHTML = icon;
+    layer.appendChild(fly);
+    const a = fly.animate([{ transform: 'translate(0,0) scale(1)', opacity: 1 }, { transform: `translate(${(to.x - from.x).toFixed(1)}px,${(to.y - from.y).toFixed(1)}px) scale(${k})`, opacity: opacityEnd }],
+      { duration: dur, easing, fill: 'both' });
+    const done = (ok) => { fly.remove(); if (ok && onLand) onLand(); };
+    a.finished.then(() => done(true), () => done(false));
+  };
+  if (delay > 0) setTimeout(launch, delay); else launch();
+  return delay + dur;
+}
+// 起飞位置：扇形开着就从扇形里的图标飞；没开就从左上角按钮飞
+function fanSources() {
+  const src = {};
+  if (FAN.open) {
+    for (const it of $('#fan').querySelectorAll('.fi')) {
+      const ic = it.querySelector('svg,img'); if (ic) src[it.dataset.b] = iconGeom(ic);
+    }
+  } else {
+    const ic = faceOf(S.turns).querySelector('svg,img');
+    const r = $('#bkBtn').getBoundingClientRect();
+    const p = ic ? iconGeom(ic) : { x: r.left + r.width / 2, y: r.top + r.height / 2, w: 27 };
+    for (const b of S.backends) src[b.id] = p;
+  }
+  return src;
+}
+function enterMixed() {
+  if (S.mix || S.backends.length < 2) return;
+  if (!S.list) loadList();
+  const src = fanSources();   // 源要在收起扇形之前量
+  if (FAN.open) { FAN.open = false; const el = $('#fan'); el.hidden = true; el.innerHTML = ''; $('#bkBtn').classList.remove('fanon'); }
+  S.mix = true;
+  exitSeq++;
+  renderList();
+  const box = $('#groups'); box.scrollTop = 0;
+  const rows = [...box.querySelectorAll('.it.mixc')];
+  for (const r of rows) { const b = r.querySelector('.bic'); if (b) b.classList.remove('rdy'); }
+  brandMix(true);
+  if (RM) { for (const r of rows) { const b = r.querySelector('.bic'); if (b) b.classList.add('rdy'); } buzz(12); return; }
+  flightSeq++; $('#flight').innerHTML = '';
+  const delayAt = (i) => Math.min(i, 14) * 80;   // 从上面一行一行往下填，最多错开 ~1.1 秒
+  rows.forEach((row, i) => {
+    const d = delayAt(i);
+    row.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, delay: d, easing: 'ease-out', fill: 'backwards' });
+    const bic = row.querySelector('.bic'), ic = bic && bic.querySelector('svg,img'), s = bic && src[row.dataset.b];
+    if (!bic) return;
+    const to = ic ? iconGeom(ic) : null;
+    if (!ic || !s || !to || to.y > innerHeight + 40) { setTimeout(() => bic.classList.add('rdy'), d); return; }
+    flyClone(iconHTML(row.dataset.b), s, to, d, 420, 'cubic-bezier(.2,.8,.2,1)', 1, () => bic.classList.add('rdy'));
+  });
+  buzz(12);
+}
+function exitMixed() {
+  if (!S.mix) return;
+  S.mix = false;
+  if (FAN.open) { FAN.open = false; const el = $('#fan'); el.hidden = true; el.innerHTML = ''; $('#bkBtn').classList.remove('fanon'); }
+  const seq = ++exitSeq;
+  brandMix(false);   // 左上角赶紧换回当前后端的图标，不等图标都飞回来
+  const rows = [...$('#groups').querySelectorAll('.it.mixc')];
+  const hasFly = rows.some((r) => r.querySelector('.bic svg,.bic img'));
+  if (RM || !hasFly) { renderList(); return; }
+  // 收起动画：每行前面的图标飞回左上角，行依次淡出，然后显示单后端列表
+  const ic0 = faceOf(S.turns).querySelector('svg,img');
+  const br = $('#bkBtn').getBoundingClientRect();
+  const brand = ic0 ? iconGeom(ic0) : { x: br.left + br.width / 2, y: br.top + br.height / 2, w: 27 };
+  flightSeq++; $('#flight').innerHTML = '';
+  let last = 0;
+  rows.forEach((row, i) => {
+    const d = Math.min(rows.length - 1 - i, 14) * 28;
+    row.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, delay: d, easing: 'ease-in', fill: 'forwards' });
+    const bic = row.querySelector('.bic'), ic = bic && bic.querySelector('svg,img'); if (!ic) return;
+    last = Math.max(last, flyClone(iconHTML(row.dataset.b), iconGeom(ic), brand, d, 360, 'cubic-bezier(.4,0,.2,1)', 0));
+  });
+  buzz(9);
+  setTimeout(() => {
+    if (seq !== exitSeq || S.mix) return;
+    renderList();
+    if (!RM) $$('#groups .it').forEach((row, i) => row.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: Math.min(i, 12) * 18, easing: 'ease-out', fill: 'backwards' }));
+  }, last + 20);
 }
 
 export function initBkSwitch() {
   const btn = $('#bkBtn');
   btn.hidden = S.backends.length < 2;
-  btn.onclick = () => switchBk();
   setTurn(S.turns, true);
   if (S.bk) setFace(faceOf(0), S.bk);
   showBk(true);
   applyTheme();
 
-  // 长按弹扇形（只有 3 个后端都配置了才有）；短按照旧换下一个。弹过扇形的那一下松手不算点击
-  let holdT = 0, pid = null, sx = 0, sy = 0, lpFired = false;
-  const stopHold = () => { clearTimeout(holdT); holdT = 0; btn.classList.remove('press'); };
-  const endGesture = () => { stopHold(); pid = null; };
+  // 手势：短按 = 下一个；长按 120ms = 扇形拖选（3 个后端都有才行）；按住 1.5 秒 = 混合模式
+  let G = null, lastPtrUp = 0;
+  const stopHold = () => {
+    if (G) { if (G.t) { clearTimeout(G.t); G.t = 0; } if (G.t3) { clearTimeout(G.t3); G.t3 = 0; } }
+    btn.classList.remove('press');
+  };
+  const endG = () => { stopHold(); G = null; };
   btn.addEventListener('pointerdown', (e) => {
-    if (e.button || S.backends.length !== 3 || FAN.open || pid !== null) return;
-    lpFired = false; pid = e.pointerId; sx = e.clientX; sy = e.clientY;
+    if (e.button || G || S.backends.length < 2) return;
+    e.preventDefault();
+    G = { pid: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false, open: false, t: 0, t3: 0, done: false };
     try { btn.setPointerCapture(e.pointerId); } catch {}
     btn.classList.add('press');
-    holdT = setTimeout(() => {
-      holdT = 0; btn.classList.remove('press');
-      if (pid !== e.pointerId) return;
-      lpFired = true;
-      fanOpen(e);
-    }, FAN_HOLD);
+    if (S.backends.length === 3) {
+      G.t = setTimeout(() => {
+        if (!G || S.backends.length !== 3) return;
+        G.t = 0; btn.classList.remove('press');
+        G.open = true;
+        fanOpen({ clientX: G.x0, clientY: G.y0 });
+        buzz(10);
+      }, FAN_HOLD);
+    }
+    G.t3 = setTimeout(() => {   // 按住 1.5 秒：进 / 出混合模式（松手不再切换）
+      if (!G) return;
+      G.t3 = 0; G.done = true; G.open = false; btn.classList.remove('press');
+      if (FAN.open) fanClose(null);
+      if (S.mix) exitMixed(); else enterMixed();
+    }, MIX_HOLD);
   });
-  btn.addEventListener('pointermove', (e) => {
-    if (e.pointerId !== pid) return;
-    if (FAN.open) { fanHover(e); return; }
-    if (Math.hypot(e.clientX - sx, e.clientY - sy) > 9) stopHold();   // 动了就不算长按
-  });
-  btn.addEventListener('pointerup', (e) => {
-    if (e.pointerId !== pid) return;
-    if (FAN.open) {
-      fanHover(e);
-      const b = FAN.idx >= 0 && S.backends[FAN.idx] ? S.backends[FAN.idx].id : null;
-      endGesture();
-      fanClose(b);
+  window.addEventListener('pointermove', (e) => {
+    if (!G || e.pointerId !== G.pid || G.done) return;
+    if (G.open) { e.preventDefault(); fanHover(e); return; }
+    if (Math.hypot(e.clientX - G.x0, e.clientY - G.y0) > 9) { G.moved = true; stopHold(); }
+  }, { passive: false });
+  const finish = (e, cancelled) => {
+    if (!G || e.pointerId !== G.pid) return;
+    lastPtrUp = performance.now();
+    const g = G;
+    if (g.done) { endG(); return; }
+    if (g.open) {
+      let pick = null;
+      if (!cancelled) { fanHover(e); pick = FAN.idx >= 0 && S.backends[FAN.idx] ? S.backends[FAN.idx].id : null; }
+      endG();
+      fanClose(pick);
       return;
     }
-    endGesture();
+    const tap = !cancelled && !g.moved;
+    endG();
+    if (tap) { if (S.mix) exitMixed(); else switchBk(); }
+  };
+  window.addEventListener('pointerup', (e) => finish(e, false));
+  window.addEventListener('pointercancel', (e) => finish(e, true));
+  btn.addEventListener('contextmenu', (e) => { if (S.backends.length >= 2) e.preventDefault(); });
+  document.addEventListener('contextmenu', (e) => { if (G) e.preventDefault(); });
+  // 键盘回车 / 空格：没有指针手势时才算（指针手势结束后的合成 click 不算）
+  btn.addEventListener('click', () => {
+    if (performance.now() - lastPtrUp < 700) return;
+    if (S.mix) exitMixed(); else switchBk();
   });
-  btn.addEventListener('pointercancel', (e) => {
-    if (e.pointerId !== pid) return;
-    const was = FAN.open;
-    endGesture();
-    if (was) fanClose(null);
-  });
-  // 弹过扇形：松手后的 click 不算（和额度卡片、分享键同一个办法）
-  btn.addEventListener('click', (e) => {
-    if (lpFired && e.detail) { e.preventDefault(); e.stopImmediatePropagation(); }
-    lpFired = false;
-  }, true);
-  btn.addEventListener('contextmenu', (e) => { if (S.backends.length === 3) e.preventDefault(); });
   // 系统明暗换了：顶栏颜色跟着当前配色重取
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncThemeColor);
 }

@@ -22,6 +22,7 @@ import { initShare, shFetch } from './share.js';
 import { initKeys } from './keys.js';
 import { saveDraft } from './draft.js';
 import { docTitle } from './notify.js';
+import { initPanels, syncPanels } from './panel/index.js';
 
 // 登录失效、要跳走之前：还没得到回执的消息和已经传好的图放回输入框，连同挂着的附件一起存进草稿，登录回来原样在
 onAuthLost(() => {
@@ -46,14 +47,14 @@ function boot() {
   initBkSwitch();
   initRoute();
   initList(); initChat(); initOpts(); initComposer(); initQuota(); initQuote(); initAttach(); initOutbox(); initSend();
-  initViewer(); initDial(); initSwitcher(); initShare(); initKeys();
+  initViewer(); initDial(); initSwitcher(); initShare(); initKeys(); initPanels();
   // 回到前台：问版本号、重查分享链接、刷新列表和当前会话
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
     checkBuild();
     if (S.cur && S.cur.id && !$('#chat').hidden) shFetch(S.cur.id);
     if (listShown()) loadList();
-    if (S.cur && S.cur.id && !$('#chat').hidden) refreshChat();
+    if (S.cur && S.cur.id && !$('#chat').hidden) { refreshChat(); syncPanels(); }
   });
   addEventListener('focus', () => { if (S.unseenDone) { S.unseenDone = false; docTitle(); } });
   reviveOut();

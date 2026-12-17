@@ -1,14 +1,22 @@
 /* 列表 */
 .top{display:flex;gap:12px;align-items:center;padding:10px 16px 8px 14px;flex:none}
-.brand{position:relative;width:40px;height:40px;flex:none;padding:0;perspective:220px;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.brand{position:relative;width:40px;height:40px;flex:none;padding:0;perspective:220px;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none;touch-action:none}
 .brand[hidden]{display:none}
-.brand .bc{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .62s cubic-bezier(.3,1.3,.45,1),scale .15s}
+.brand .bc{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .62s cubic-bezier(.3,1.3,.45,1),scale .15s,opacity .1s}
 .brand.nt .bc{transition:none}
 .brand:active .bc{scale:.9}
-.brand .bf,.brand .bb{position:absolute;inset:0;width:100%;height:100%;color:var(--ink);backface-visibility:hidden;-webkit-backface-visibility:hidden;-webkit-user-drag:none}
+.brand .bf,.brand .bb{position:absolute;inset:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:var(--ink);backface-visibility:hidden;-webkit-backface-visibility:hidden;-webkit-user-drag:none}
 .brand .bf>*,.brand .bb>*{display:block;width:100%;height:100%;pointer-events:none}
 .brand .bf img,.brand .bb img{object-fit:contain}
+.brand .piic{width:78%;height:78%}
 .brand.press .bc{scale:.9}
+/* 混合模式：硬币隐起来，换一个虚线空位（单独一层，不受硬币翻面的旋转影响） */
+.brand .mx{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none}
+.brand.mix .mx{opacity:1}
+.brand.mix .bc{opacity:0}
+.brand .mx>svg{display:block;width:100%;height:100%;color:var(--ink)}
+.brand .mxghost{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.brand .mxghost>*{display:block;width:100%;height:100%;object-fit:contain}
 .brand .bb{transform:rotateY(180deg)}
 /* 顶栏多了图标：搜索框要能缩（输入框自带约 170px 的最小宽），不然电脑版侧栏里 + 会被挤出去、压住右边标题 */
 .top .search{min-width:0}
