@@ -86,7 +86,7 @@
 
 ## 面板
 
-「面板」是 AI 给用户开的临时小应用，和对话是两条线：AI 干活时用户可以在面板里接着选，不会吵醒 AI；用户点提交，或在对话里说话，AI 才被叫醒。只有 `caps.panels` 为真的后端（claude、codex）有面板，`pi` 下按钮不显示。面板跟着会话走，内存里按会话缓存（最多 40 个闲置的会被挤掉），磁盘在 `~/.agent-mini/panels/<后端>-<会话 id>/`。
+「面板」是 AI 给用户开的临时小应用，和对话是两条线：AI 干活时用户可以在面板里接着选，不会吵醒 AI；用户点提交，或在对话里说话，AI 才被叫醒。只有 `caps.panels` 为真的后端（claude、codex、pi）有面板。面板跟着会话走，内存里按会话缓存（最多 40 个闲置的会被挤掉），磁盘在 `~/.agent-mini/panels/<后端>-<会话 id>/`。
 
 ### 一轮的数据流
 
@@ -94,6 +94,7 @@
 2. `PanelAccess`（名字 `minipanel`、地址、工具名、中文使用说明）进 `RunRequest.panel`，适配器负责交给自己的 CLI：
    - Claude：`--mcp-config`（streamable HTTP）+ `--allowedTools mcp__minipanel__*`，说明接在 `--append-system-prompt` 后面。
    - Codex：`-c mcp_servers.minipanel.url=…`、`default_tools_approval_mode="approve"`，说明走 `developer_instructions`。
+   - pi：pi 的 MCP 只从 `mcp.json` 读，临时挂一个要走扩展 API——每轮写一个一次性扩展文件用 `--extension` 带上（里面 `pi.registerMcpServer("minipanel", { url, exposure: "direct" })`，8 个工具直接声明给模型，不走 codemode），说明走 `--append-system-prompt`，跑完删掉文件。
 3. AI 调工具（HTTP JSON-RPC：`initialize` / `tools/list` / `tools/call`）→ `tools.ts` 改这个会话的面板 → 写盘（所有写排一条队）→ 通过 `runs.emit` 往这个会话的 SSE 推 `panel` / `pclose`。
 4. 页面打开会话时先 `GET /api/panel?id=` 拉全量快照，再由 SSE 的 `panel` / `pclose` / `pstatus` 增量跟上。用户在面板里的选择 `POST /api/panel/state`（只发动过的字段），服务器合并后广播 `pstatus` 给同一会话的其它设备；`from` 是页面自己的一次性标记，用来忽略自己那份回声。
 5. 用户点提交：`POST /api/panel/submit` 把没存的改动并进去、标记「已提交」、把面板存档成模板（`panels/_saved/<名字>/`），返回要发的消息，再走 `runs.send`（正在跑就排队）发进会话；消息发不出去就把「已提交」撤回。消息是 `[面板 <id>「<标题>」：用户点了「<按钮>」提交，已存档为「<名字>」；用户当前停在「<项>」（<项 id>）]` 加换行，后面跟「结果：」和结果 JSON（太长截到 12000 字）。

@@ -20,7 +20,8 @@ for await (const c of process.stdin) prompt += c;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\n');
 const home = process.env.FAKE_PI_HOME;
-if (process.env.FAKE_DUMP) fs.writeFileSync(process.env.FAKE_DUMP, JSON.stringify({ args, raw: prompt, path: process.env.PATH, cwd: process.cwd() }));
+const exts = args.flatMap((a, i) => (a === '--extension' && args[i + 1] ? [fs.readFileSync(args[i + 1], 'utf8')] : []));
+if (process.env.FAKE_DUMP) fs.writeFileSync(process.env.FAKE_DUMP, JSON.stringify({ args, raw: prompt, path: process.env.PATH, cwd: process.cwd(), exts }));
 const val = (f) => (args.includes(f) ? args[args.indexOf(f) + 1] : undefined);
 process.on('SIGINT', () => process.exit(130));
 if (/\bstderr\b/.test(prompt)) { process.stderr.write('Warning: something minor\nreal problem\n'); process.exit(2); }

@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { EFFORTS } from './types.ts';
 import type {
-  Adapter, AdapterHost, CreateAdapter, Effort, ImageRef, Item, ModelDef, ModelInfo, OwnedSession, Quota, QuotaWindow, ReadOptions, RunEvents,
+  Adapter, AdapterHost, CreateAdapter, Effort, ImageRef, Item, ModelDef, ModelInfo, OwnedSession, PanelAccess, Quota, QuotaWindow, ReadOptions, RunEvents,
   RunHandle, RunRequest, SessionSummary, StatusKey, Transcript,
 } from './types.ts';
 import type { Obj } from '../lib/jsonl.ts';
@@ -310,6 +310,19 @@ export const createPi: CreateAdapter = (host: AdapterHost): Adapter => {
     return res;
   }
 
+  /** 面板：pi 的 MCP 服务器只从 mcp.json 读，给一轮临时挂一个要走扩展 API（pi.registerMcpServer）。
+      所以每轮写一个一次性扩展文件用 --extension 带上（exposure: direct：8 个工具直接声明给模型，不走 codemode），跑完删掉 */
+  function panelExt(panel: PanelAccess): { args: string[]; cleanup: () => void } {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'am-panel-'));
+    const file = path.join(dir, 'panel.js');
+    fs.writeFileSync(file, `export default function (pi) {\n  pi.registerMcpServer(${JSON.stringify(panel.name)}, { url: ${JSON.stringify(panel.url)}, `
+      + `exposure: 'direct', timeout: 120, description: 'agent-mini 的面板：给用户开的临时小应用' });\n}\n`);
+    return {
+      args: ['--append-system-prompt', panel.instructions, '--extension', file],
+      cleanup: () => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* 清不掉就算了 */ } },
+    };
+  }
+
   // ---------- 跑一轮 ----------
   function start(req: RunRequest, on: RunEvents): RunHandle {
     const id = req.id ?? crypto.randomUUID();
@@ -320,6 +333,12 @@ export const createPi: CreateAdapter = (host: AdapterHost): Adapter => {
     if (req.model && /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,100}$/.test(req.model)) args.push('--model', req.model);
     if (EFFORTS.includes(req.effort as Effort)) args.push('--thinking', req.effort as string);
     for (const im of req.images) args.push('@' + im.path);
+    let cleanPanel = (): void => {};
+    if (req.panel) {
+      const ext = panelExt(req.panel);
+      cleanPanel = ext.cleanup;
+      args.push(...ext.args);
+    }
 
     let err = '', tok = 0, seg = true;
     const status = statusGate((k, d) => on.status(k, d));
@@ -346,6 +365,7 @@ export const createPi: CreateAdapter = (host: AdapterHost): Adapter => {
       name: 'pi', cwd: req.cwd, env: envOf(), stdin: req.text && req.text.trim() ? req.text : '（见图片）', tail: 4000,
       onLine(line) { const d = tryJSON(line); if (isObj(d)) ev(d); },
       onEnd({ code, sig, stderr, fail }) {
+        cleanPanel();
         const s = stderr.split('\n').filter((l) => l.trim() && !/^Warning:/.test(l)).join('\n').trim();
         on.close(code, sig, fail || (err || (code ? s.slice(-600) || `退出码 ${code}` : '')).slice(0, 600));
         void refreshQuota().then((q) => { if (q) on.quota(q); });   // 这一轮用掉的额度顺手更新（问不到就算了）
@@ -358,7 +378,7 @@ export const createPi: CreateAdapter = (host: AdapterHost): Adapter => {
     id: 'pi',
     name: 'pi',
     // 配了 opencode-go 的 key 才报额度：没配的后端页面不画额度圈
-    caps: { get quota() { return goKey() !== null; }, compact: false, ultra: false, panels: false },
+    caps: { get quota() { return goKey() !== null; }, compact: false, ultra: false, panels: true },
     available: () => bin() !== null && fs.existsSync(home),
     models,
     list,

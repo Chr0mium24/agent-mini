@@ -90,7 +90,7 @@ describe('pi 列表和模型', () => {
     assert.equal(p.available(), true);
     assert.equal(make({ bin: path.join(root, 'nope') }).a.available(), false);
     assert.equal(make({ home: path.join(root, 'no-home') }).a.available(), false);
-    assert.deepEqual(p.caps, { quota: false, compact: false, ultra: false, panels: false });
+    assert.deepEqual(p.caps, { quota: false, compact: false, ultra: false, panels: true });
   });
 
   it('models：默认挑 pi 里真有的；一个都没有就用 pi 自己报的；config 写了就照它；默认值来自 settings.json', async () => {
@@ -260,12 +260,29 @@ describe('pi 跑一轮', () => {
     assert.equal(d.args[d.args.indexOf('--model') + 1], 'demo/alpha');
     assert.equal(d.args[d.args.indexOf('--thinking') + 1], 'high');
     assert.ok(d.args.includes('@' + pic));
+    assert.ok(!d.args.includes('--extension') && !d.args.includes('--append-system-prompt'));   // 没有面板就不带
     assert.equal(d.raw, 'say hi');
     assert.equal(d.path.split(':')[0], path.dirname(fake));
     const t = await p.read(r.id!);
     assert.deepEqual(t.items.map((x) => x.r), ['u', 'a']);
     assert.equal((t.items[1] as { t: string }).t, 'Hello there\n\nSecond block');
     assert.equal(t.cwd && fs.realpathSync(t.cwd), fs.realpathSync(work));
+  });
+
+  it('面板：追加说明，带一次性扩展（注册 direct 的 MCP 服务器），跑完删掉临时文件', async () => {
+    const dump = path.join(root, 'dump-panel.json');
+    process.env.FAKE_DUMP = dump;
+    const { a: p } = make();
+    const url = 'http://127.0.0.1:4567/mcp/tok_abcdefghijklmnopqrstuvwxyz';
+    const r = await run(p, 'hi', { panel: { name: 'minipanel', url, tools: ['open_panel'], instructions: '面板说明' } });
+    delete process.env.FAKE_DUMP;
+    const d = JSON.parse(fs.readFileSync(dump, 'utf8'));
+    assert.equal(d.args[d.args.indexOf('--append-system-prompt') + 1], '面板说明');
+    const ext = d.args[d.args.indexOf('--extension') + 1];
+    assert.ok(ext, '带上了 --extension');
+    assert.match(d.exts[0], /pi\.registerMcpServer\("minipanel", \{ url: "http:\/\/127\.0\.0\.1:4567\/mcp\/tok_abcdefghijklmnopqrstuvwxyz", exposure: 'direct'/);
+    assert.equal(fs.existsSync(ext), false, '跑完把扩展文件删了');
+    assert.equal(r.close.code, 0);
   });
 
   it('续聊：用文件路径 --session', async () => {
