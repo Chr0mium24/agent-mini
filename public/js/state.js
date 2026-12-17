@@ -38,6 +38,7 @@ function firstBk() {
   return id;
 }
 const bk0 = firstBk();
+const mix0 = (() => { try { return localStorage.getItem('mix') === '1'; } catch { return false; } })();
 
 export const S = {
   list: null,
@@ -45,7 +46,7 @@ export const S = {
   backends: BOOT.backends,   // BackendInfo[]，按切换顺序；列表回来时更新 models / def
   bk: bk0,                   // 现在是哪个后端（列表、新建、配色、额度都跟它）
   turns: 0, swapping: false, swapT: null, vtDone: null,   // 左上角按钮的翻转圈数、切换动画
-  mix: false,                // 混合模式：所有后端的会话混在一个列表里
+  mix: mix0,                 // 混合模式：所有后端的会话混在一个列表里（刷新也保留）
   // 折叠的组各记各的（不同后端的文件夹会重名）
   collapsed: lsJSON('collapsed:' + bk0, {}),
   showAll: {}, cur: null, es: null, fromList: false, vtId: null, fsU: null,

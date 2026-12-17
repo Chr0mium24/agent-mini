@@ -74,7 +74,7 @@ function mixItemHTML(x) {
 }
 export function renderList() {
   const box = $('#groups'); const q = $('#q').value.trim().toLowerCase();
-  if (S.mix && S.backends.length < 2) S.mix = false;
+  if (S.mix && S.backends.length < 2) { S.mix = false; try { localStorage.removeItem('mix'); } catch {} }
   const all = (S.list && S.list.items) || [];
   const items = S.mix ? all : all.filter(ofBk);
   if (q) {

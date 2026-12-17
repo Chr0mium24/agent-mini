@@ -3,6 +3,7 @@
 import { RM, S, isDesk } from './state.js';
 import { $, $$, anim, buzz, esc, setHTML } from './util.js';
 import { hasDraft } from './draft.js';
+import { iconHTML } from './backends.js';
 import { loadList, wsOf } from './list.js';
 import { closeGrid } from './dial.js';
 import { hideQuota } from './quota.js';
@@ -13,7 +14,7 @@ export const SW = { open: false, ids: null, fresh: false, down: false, t: 0, hel
 const swPins = () => { try { const a = JSON.parse(localStorage.getItem('pins') || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
 function swPick() {
   const all = (S.list && S.list.items) || [], by = new Map(all.map((x) => [x.id, x])), cur = S.cur && S.cur.id;
-  const ids = swPins().filter((id) => by.has(id)), rest = all.filter((x) => x.b === S.bk && !ids.includes(x.id));
+  const ids = swPins().filter((id) => by.has(id)), rest = all.filter((x) => (S.mix || x.b === S.bk) && !ids.includes(x.id));
   const rank = (x) => (x.id === cur ? 0 : x.r ? 1 : S.unread.has(x.id) ? 2 : 3);
   rest.sort((a, b) => rank(a) - rank(b));   // 稳定排序：同一档里保持列表的先后
   for (const x of rest) { if (ids.length >= 6 && x.id !== cur) break; ids.push(x.id); }
@@ -23,7 +24,7 @@ export function renderSw() {
   const by = new Map(((S.list && S.list.items) || []).map((x) => [x.id, x])), pins = swPins(), cur = S.cur && S.cur.id;
   setHTML($('#swc'), (SW.ids || []).filter((id) => by.has(id)).map((id) => {
     const x = by.get(id);
-    return `<button class="swr${id === cur ? ' on' : ''}${id === SW.hov ? ' hov' : ''}" data-id="${id}"><span class="s${x.r ? ' shim' : ''}">${esc(x.t)}</span>${hasDraft(id) ? '<svg class="dr" width="13" height="13"><use href="#i-pen"/></svg>' : ''}${S.unread.has(id) && !x.r ? '<i class="dot"></i>' : ''}<em class="wk">${esc(wsOf(x))}</em>${pins.includes(id) ? '<svg class="pn" width="15" height="15"><use href="#i-pin"/></svg>' : ''}</button>`;
+    return `<button class="swr${id === cur ? ' on' : ''}${id === SW.hov ? ' hov' : ''}" data-id="${id}">${S.mix ? `<span class="swi" data-b="${esc(x.b)}">${iconHTML(x.b)}</span>` : ''}<span class="s${x.r ? ' shim' : ''}">${esc(x.t)}</span>${hasDraft(id) ? '<svg class="dr" width="13" height="13"><use href="#i-pen"/></svg>' : ''}${S.unread.has(id) && !x.r ? '<i class="dot"></i>' : ''}<em class="wk">${esc(wsOf(x))}</em>${pins.includes(id) ? '<svg class="pn" width="15" height="15"><use href="#i-pin"/></svg>' : ''}</button>`;
   }).join('') || `<div class="empty">${S.list ? '还没有会话' : '…'}</div>`);
 }
 // 新列表到了：只在刚弹出后的第一次重排，之后只更新状态，免得行在手指底下挪位

@@ -141,7 +141,7 @@ function fanClose(id) {
   if (id) {
     hide();
     if (S.mix) {   // 混合模式里选后端：先退出混合再切
-      S.mix = false; exitSeq++;
+      S.mix = false; exitSeq++; saveMix(false);
       brandMix(false);
       if (id !== S.bk) switchBk(id); else if (S.list) renderList();
       return;
@@ -192,6 +192,7 @@ function brandMix(on) {
 
 // ---------- 混合模式：按住 1.5 秒，图标飞到各自会话前面，全部后端的会话混在一个列表 ----------
 let flightSeq = 0, exitSeq = 0;
+const saveMix = (on) => { try { if (on) localStorage.setItem('mix', '1'); else localStorage.removeItem('mix'); } catch {} };
 function iconGeom(el) {
   const r = el.getBoundingClientRect();
   return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: parseFloat(getComputedStyle(el).width) || r.width };
@@ -212,7 +213,12 @@ function flyClone(icon, from, to, delay, dur, easing, opacityEnd, onLand) {
     const a = fly.animate([{ transform: 'translate(0,0) scale(1)', opacity: 1 }, { transform: `translate(${(to.x - from.x).toFixed(1)}px,${(to.y - from.y).toFixed(1)}px) scale(${k})`, opacity: opacityEnd }],
       { duration: dur, easing, fill: 'both' });
     const done = (ok) => { fly.remove(); if (ok && onLand) onLand(); };
-    a.finished.then(() => done(true), () => done(false));
+    // 有的内嵌浏览器里 finished 的 Promise 不靠谱：无论怎样到点都要收掉、把图标显出来
+    try {
+      if (a && a.finished && typeof a.finished.then === 'function') a.finished.then(() => done(true), () => done(false));
+      else setTimeout(() => done(true), dur);
+    } catch { setTimeout(() => done(true), dur); }
+    setTimeout(() => { if (fly.isConnected) done(true); }, dur + 120);   // 兜底：万一 finished 永远不 resolve
   };
   if (delay > 0) setTimeout(launch, delay); else launch();
   return delay + dur;
@@ -237,30 +243,33 @@ function enterMixed() {
   if (!S.list) loadList();
   const src = fanSources();   // 源要在收起扇形之前量
   if (FAN.open) { FAN.open = false; const el = $('#fan'); el.hidden = true; el.innerHTML = ''; $('#bkBtn').classList.remove('fanon'); }
-  S.mix = true;
+  S.mix = true; saveMix(true);
   exitSeq++;
   renderList();
   const box = $('#groups'); box.scrollTop = 0;
   const rows = [...box.querySelectorAll('.it.mixc')];
-  for (const r of rows) { const b = r.querySelector('.bic'); if (b) b.classList.remove('rdy'); }
+  for (const r of rows) { const b = r.querySelector('.bic'); if (b) b.classList.add('hide'); }
   brandMix(true);
-  if (RM) { for (const r of rows) { const b = r.querySelector('.bic'); if (b) b.classList.add('rdy'); } buzz(12); return; }
+  const show = (b) => { if (b) b.classList.remove('hide'); };
+  if (RM) { for (const r of rows) show(r.querySelector('.bic')); buzz(12); return; }
   flightSeq++; $('#flight').innerHTML = '';
   const delayAt = (i) => Math.min(i, 14) * 80;   // 从上面一行一行往下填，最多错开 ~1.1 秒
   rows.forEach((row, i) => {
     const d = delayAt(i);
     row.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, delay: d, easing: 'ease-out', fill: 'backwards' });
-    const bic = row.querySelector('.bic'), ic = bic && bic.querySelector('svg,img'), s = bic && src[row.dataset.b];
-    if (!bic) return;
+    const bic = row.querySelector('.bic'); if (!bic) return;
+    const ic = bic.querySelector('svg,img'), s = src[row.dataset.b];
+    // 兜底：动画没跑成也会把行首图标显出来（不然会一直隐着）
+    setTimeout(() => show(bic), d + 420 + 100);
     const to = ic ? iconGeom(ic) : null;
-    if (!ic || !s || !to || to.y > innerHeight + 40) { setTimeout(() => bic.classList.add('rdy'), d); return; }
-    flyClone(iconHTML(row.dataset.b), s, to, d, 420, 'cubic-bezier(.2,.8,.2,1)', 1, () => bic.classList.add('rdy'));
+    if (!ic || !s || !to || to.y > innerHeight + 40) { setTimeout(() => show(bic), d); return; }
+    flyClone(iconHTML(row.dataset.b), s, to, d, 420, 'cubic-bezier(.2,.8,.2,1)', 1, () => show(bic));
   });
   buzz(12);
 }
 function exitMixed() {
   if (!S.mix) return;
-  S.mix = false;
+  S.mix = false; saveMix(false);
   if (FAN.open) { FAN.open = false; const el = $('#fan'); el.hidden = true; el.innerHTML = ''; $('#bkBtn').classList.remove('fanon'); }
   const seq = ++exitSeq;
   brandMix(false);   // 左上角赶紧换回当前后端的图标，不等图标都飞回来
@@ -294,6 +303,13 @@ export function initBkSwitch() {
   if (S.bk) setFace(faceOf(0), S.bk);
   showBk(true);
   applyTheme();
+  // 刷新后还留在混合模式：按钮直接显示虚线空位，列表由 renderList 画成混合的
+  if (S.mix && S.backends.length >= 2) {
+    const mx = $('#bkMix');
+    mx.dataset.on = '1'; mx.innerHTML = iconHTML('mix');
+    btn.classList.add('mix');
+    settle();
+  } else if (S.mix) { S.mix = false; saveMix(false); }
 
   // 手势：短按 = 下一个；长按 120ms = 扇形拖选（3 个后端都有才行）；按住 1.5 秒 = 混合模式
   let G = null, lastPtrUp = 0;
