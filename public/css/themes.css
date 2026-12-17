@@ -1,0 +1,37 @@
+/* 配色：默认（claude 和没有专属配色的后端）+ 各后端的覆盖。加后端：照下面再写一段 html[data-bk="<id>"]，不写就用默认 */
+:root{--bar:#e2ded3;--bg:#faf9f5;--ink:#1f1e1d;--mute:#8a877f;--line:#ece9e0;--bubble:#efece3;--card:#fff;--edge:#e2ded3;--acc:#c96442;--codebg:#f1eee6;--wave:rgba(201,100,66,.11);--wavehi:rgba(201,100,66,.22);--q:#2f6bd8;--qhi:#d4453b;--qc:#6b9cf5;--err:#c0392b;--onacc:#fff}
+@media (prefers-color-scheme:dark){:root{--bar:#4a4741;--bg:#1f1e1c;--ink:#ecebe6;--mute:#8f8c84;--line:#2e2c29;--bubble:#33312d;--card:#2a2926;--edge:#3a3834;--codebg:#2a2926;--wave:rgba(217,119,87,.14);--wavehi:rgba(217,119,87,.28);--q:#6b9cf5;--qhi:#ef6b5f;--qc:#2f6bd8}}
+:root{--ult:#7b5bd6;--cla:var(--acc)}
+@media (prefers-color-scheme:dark){:root{--ult:#a68cf5}}
+:root{--sbg:#f3f1ea;--hov:rgba(120,110,90,.07)}
+@media (prefers-color-scheme:dark){:root{--sbg:#191816;--hov:rgba(255,250,240,.05)}}
+html[data-bk="codex"]{
+  --bar:#d5dae3;--bg:#f7f8fa;--ink:#0f1218;--mute:#5c6370;--line:#e4e7ec;--bubble:#eceff3;--card:#fff;--edge:#d8dde5;
+  --acc:#4651cb;--onacc:#fff;--codebg:#edf0f4;--wave:rgba(70,81,203,.1);--wavehi:rgba(70,81,203,.18);
+  --wavegrab:rgba(70,81,203,.24);--cardline:rgba(255,255,255,.75);
+  --q:#0e9474;--qhi:#d23f3f;--qc:#4fd1ab;--err:#c2333f;
+  --sbg:#eff1f5;--hov:rgba(60,75,110,.07)
+}
+@media (prefers-color-scheme:dark){
+  html[data-bk="codex"]{
+    --bar:#3d4350;--bg:#131519;--ink:#e8eaee;--mute:#8e95a1;--line:#252930;--bubble:#262a31;--card:#1b1e23;--edge:#323741;
+    --acc:#939bf7;--onacc:#0f1218;--codebg:#1d2026;--wave:rgba(147,155,247,.12);--wavehi:rgba(147,155,247,.2);
+    --wavegrab:rgba(147,155,247,.26);--cardline:rgba(225,230,255,.32);
+    --q:#35c79f;--qhi:#f06a6a;--qc:#0e9474;--err:#f0727a;
+    --sbg:#0f1114;--hov:rgba(220,230,255,.05)
+  }
+}
+html[data-bk="pi"]{
+  --bar:#d6d6d1;--bg:#f8f8f7;--ink:#161616;--mute:#6c6c67;--line:#e6e6e3;--bubble:#ecece9;--card:#fff;--edge:#dadad6;
+  --acc:#a15c07;--onacc:#fff;--codebg:#eeeeeb;--wave:rgba(161,92,7,.1);--wavehi:rgba(161,92,7,.18);
+  --wavegrab:rgba(161,92,7,.24);--cardline:rgba(255,255,255,.75);
+  --sbg:#f0f0ee;--hov:rgba(60,60,50,.07)
+}
+@media (prefers-color-scheme:dark){
+  html[data-bk="pi"]{
+    --bar:#454542;--bg:#161616;--ink:#eaeae7;--mute:#92928c;--line:#292928;--bubble:#2b2b29;--card:#1f1f1e;--edge:#383836;
+    --acc:#e8a94b;--onacc:#161616;--codebg:#20201f;--wave:rgba(232,169,75,.12);--wavehi:rgba(232,169,75,.2);
+    --wavegrab:rgba(232,169,75,.26);--cardline:rgba(255,245,225,.32);
+    --sbg:#111110;--hov:rgba(255,250,235,.05)
+  }
+}

@@ -1,0 +1,63 @@
+.sbq,.rsz{display:none}
+.cwd{display:none}
+html.desk #list,html.desk #list[hidden]{display:flex;right:auto;width:var(--side);background:var(--sbg);border-right:1px solid var(--line);z-index:4}
+html.desk #chat{margin-left:var(--side)}
+html.desk .bar .back{display:none}
+html.desk #chat .bar{padding-left:20px;gap:10px;height:52px;border-bottom:0}
+html.desk .cwd{display:block;flex:none;max-width:45%;margin-left:12px;font-size:12.5px;font-weight:400;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html.desk #msgs{width:100%;max-width:var(--col);margin:0 auto;padding:22px 40px 12px}
+html.desk .opts,html.desk .inbar{width:100%;max-width:var(--col);margin:0 auto}
+html.desk .opts{padding:4px 24px 0 36px}
+html.desk .inbar{padding:8px 24px 18px}
+html.desk .foot::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:18px;background:linear-gradient(rgba(0,0,0,0),var(--bg));pointer-events:none}
+html.desk .tobot{right:calc(max(0px,(100% - var(--col)) / 2) + 26px)}
+html.desk .drop{left:var(--side)}
+html.desk .sd{display:block;font-size:13px}
+html.desk .sd::before{content:"· ";white-space:pre}
+html.desk .top{padding:9px 16px 9px 12px;gap:10px;height:52px}
+html.desk .brand{width:30px;height:30px}
+html.desk .top .search{height:34px;border-radius:17px;padding:0 12px}
+html.desk .rbtn{width:28px;height:28px;border-radius:14px}
+html.desk .rbtn>svg:first-child{width:15px;height:15px}
+html.desk .grp{background:var(--sbg);border-bottom:0;padding:14px 18px 4px;font-size:12.5px}
+html.desk .it{border-bottom:0;margin:1px 8px;padding:7px 10px;border-radius:9px}
+html.desk .it .t{font-size:14.5px}
+html.desk .it .m{display:none}
+html.desk .it.on{background:var(--bubble)}
+html.desk .it.kb{box-shadow:inset 0 0 0 1.5px var(--acc)}
+html.desk .more{border-bottom:0;margin:0 8px;padding:5px 10px;border-radius:9px}
+html.desk .stk{margin:2px 18px 0}
+html.desk #groups{scrollbar-width:thin;padding-bottom:10px}
+html.desk .gn{display:flex;width:22px;height:22px;border-radius:6px;align-items:center;justify-content:center;color:var(--mute);opacity:0;transition:opacity .15s}
+html.desk .grp:hover .gn{opacity:1}
+html.desk .gn:hover{background:var(--bubble);color:var(--ink)}
+html.desk .grp>span:last-child{gap:6px}
+/* 侧栏底部：额度和这个会话的上下文 */
+html.desk .sbq{display:block;flex:none;padding:9px 16px 12px;border-top:1px solid var(--line);font-size:12px;color:var(--mute)}
+.sbq .r{display:grid;grid-template-columns:42px 1fr 36px 74px;gap:8px;align-items:center;height:21px}
+.sbq .b{height:5px;border-radius:3px;background:var(--line);overflow:hidden}
+.sbq .b i{display:block;height:100%;border-radius:3px;background:var(--q);transition:width .5s cubic-bezier(.2,.8,.2,1)}
+.sbq .b i.hi{background:var(--qhi)}
+.sbq .b i.uc{background:var(--acc);opacity:.55}
+.sbq .r span:nth-child(3){text-align:right;font-variant-numeric:tabular-nums;color:var(--ink)}
+.sbq .r span:last-child{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+/* 侧栏右边缘拖动改宽度，双击还原 */
+html.desk .rsz{display:block;position:absolute;top:0;bottom:0;right:-4px;width:8px;cursor:col-resize;z-index:5}
+html.desk .rsz:hover,html.desk .rsz.on{background:linear-gradient(90deg,transparent 3px,var(--edge) 3px 5px,transparent 5px)}
+html.desk.rszing,html.desk.rszing *{cursor:col-resize!important;user-select:none!important}
+/* 回复右下角（栏外边）一个复制整条 */
+html.desk .a .aa{position:absolute;right:-38px;bottom:-2px;flex-direction:column-reverse;height:auto;margin:0;opacity:0;transition:opacity .15s}
+html.desk .a:hover .aa,html.desk .a:has(.ab.act) .aa{opacity:1}
+html.desk .ab{width:28px;height:28px;opacity:1}
+/* 电脑版工具栏是竖的、在栏外边：用时放在它左边、回复的右下角下面 */
+html.desk .ad{position:absolute;right:100%;bottom:-13px;margin:0 10px 0 0;line-height:1}
+@media (hover:hover){
+  .it:hover{background:var(--hov)}
+  html.desk .it.on:hover{background:var(--bubble)}
+  .opt:hover,.pick:hover,.fpk .fp-fr:hover{background:var(--bubble)}
+  .earlier:hover,.chip:hover{border-color:var(--mute);color:var(--ink)}
+  .grp:hover{color:var(--ink)}
+  .tobot:hover{color:var(--ink)}
+  .ab:hover{background:var(--bubble);color:var(--ink);opacity:1}
+  .viewer{cursor:zoom-out}
+}

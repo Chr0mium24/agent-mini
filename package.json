@@ -1,0 +1,23 @@
+{
+  "name": "agent-mini",
+  "version": "0.1.0",
+  "description": "A minimal phone-first web client for the coding agents already on your computer (Claude Code, Codex, pi).",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node src/main.ts",
+    "url": "node src/main.ts --url",
+    "typecheck": "tsc -p .",
+    "check:web": "node test/check-web.mjs",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "check": "npm run typecheck && npm run check:web && npm test"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "^7.0.2"
+  }
+}

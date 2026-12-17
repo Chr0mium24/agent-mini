@@ -1,0 +1,58 @@
+/* 列表 */
+.top{display:flex;gap:12px;align-items:center;padding:10px 16px 8px 14px;flex:none}
+.brand{position:relative;width:40px;height:40px;flex:none;padding:0;perspective:220px;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.brand[hidden]{display:none}
+.brand .bc{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .62s cubic-bezier(.3,1.3,.45,1),scale .15s}
+.brand.nt .bc{transition:none}
+.brand:active .bc{scale:.9}
+.brand .bf,.brand .bb{position:absolute;inset:0;width:100%;height:100%;color:var(--ink);backface-visibility:hidden;-webkit-backface-visibility:hidden;-webkit-user-drag:none}
+.brand .bb{transform:rotateY(180deg)}
+/* 顶栏多了图标：搜索框要能缩（输入框自带约 170px 的最小宽），不然电脑版侧栏里 + 会被挤出去、压住右边标题 */
+.top .search{min-width:0}
+/* 切换时整页新配色从图标处圆形铺开（View Transition）；图标单独一层，翻面不被圆形裁掉 */
+html.bswap .brand{view-transition-name:brand}
+html.bswap #ttl{view-transition-name:none}
+html.bswap::view-transition-old(root),html.bswap::view-transition-new(root){animation:none;mix-blend-mode:normal}
+html.bswap::view-transition-old(brand){display:none}
+html.bswap::view-transition-new(brand){animation:none}
+.search{flex:1;height:40px;border-radius:20px;background:var(--bubble);display:flex;align-items:center;gap:8px;padding:0 14px;color:var(--mute)}
+.search input{flex:1;min-width:0;border:0;outline:0;background:none;font:inherit;color:var(--ink);height:100%}
+.search input::-webkit-search-cancel-button{display:none}
+.rbtn{position:relative;width:36px;height:36px;border-radius:18px;background:var(--ink);color:var(--bg);display:flex;align-items:center;justify-content:center;flex:none;margin:0 1px}
+/* 新建键外圈也是额度环（和发送键同一份数据：已用量，蓝色，到 80% 变红） */
+.nr{position:absolute;left:-5px;top:-5px;width:46px;height:46px;pointer-events:none}
+.nr circle{fill:none;stroke-width:2.5}
+.nr .bg{stroke:var(--line)}
+.nr .fg{stroke:var(--q);stroke-linecap:round;transition:stroke-dasharray .8s ease,stroke .3s}
+.rbtn.low .nr .fg{stroke:var(--qhi)}
+.rbtn.nq .nr,html.desk .rbtn .nr,.send.nq .qs .fg{visibility:hidden}
+#newBtn .nr{transition:transform .18s ease-out}
+#newBtn.press .nr{transform:scale(1.12)}
+#newBtn{touch-action:manipulation;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.grp{display:flex;justify-content:space-between;align-items:center;padding:14px 18px 6px;font-size:13px;font-weight:600;color:var(--mute);border-bottom:1px solid var(--line);user-select:none;-webkit-user-select:none;cursor:pointer;position:sticky;top:0;background:var(--bg);z-index:1}
+.grp span{display:flex;align-items:center;gap:4px}
+.grp i{font-style:normal;font-weight:400}
+.grp .cv{transition:transform .25s}
+.grp.closed .cv{transform:rotate(-90deg)}
+.grp .shim{background-image:linear-gradient(90deg,var(--mute) 0 38%,var(--acc) 50%,var(--mute) 62% 100%)}
+.grp b{font-weight:inherit}
+/* 行尾灰色的文件夹名：首页「最近」、会话单 */
+.wk{flex:none;max-width:38%;margin-left:auto;padding-left:12px;align-self:center;font-style:normal;font-weight:400;font-size:12.5px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stk{position:relative;margin:0 16px}
+.stk i{position:absolute;left:0;right:0;top:0;height:5px;border:1px solid var(--edge);border-top:0;border-radius:0 0 9px 9px;background:var(--card)}
+.stk i:nth-child(2){left:7px;right:7px;top:5px}
+.stk i:nth-child(3){left:14px;right:14px;top:10px}
+.it{display:block;color:inherit;text-decoration:none;padding:10px 18px;cursor:pointer}
+.it:active{background:var(--bubble)}
+.it .t{font-size:15.5px;white-space:nowrap;overflow:hidden;display:flex}
+.it .t span{overflow:hidden;text-overflow:ellipsis}
+.it.vt .t span{view-transition-name:ttl}
+.it .m{font-size:12.5px;color:var(--mute);margin-top:1px}
+.shim{background:linear-gradient(90deg,var(--ink) 0 38%,var(--acc) 50%,var(--ink) 62% 100%);background-size:260% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:sh 2s linear infinite}
+@keyframes sh{from{background-position:100% 0}to{background-position:-60% 0}}
+.more{padding:10px 18px;font-size:13.5px;color:var(--mute);cursor:pointer}
+.empty{padding:40px;text-align:center;color:var(--mute)}
+/* 列表：跑完了还没看的会话，标题后面一个橙点 */
+.it .t .dot{flex:none;width:7px;height:7px;border-radius:4px;background:var(--acc);margin:auto 0 auto 8px}
+.it .t .dr{flex:none;margin:auto 0 auto 7px;color:var(--mute)}
+.gn{display:none}

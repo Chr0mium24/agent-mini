@@ -1,0 +1,9 @@
+node_modules/
+.DS_Store
+*.log
+# 运行数据默认放 ~/.agent-mini，不在仓库里；万一把 AGENT_MINI_HOME 指到这里也别提交
+/data/
+auth.json
+state.json
+/config.json
+*.pem

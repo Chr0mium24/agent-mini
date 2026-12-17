@@ -1,0 +1,24 @@
+:root{--side:300px;--col:820px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,"PingFang SC","Noto Sans SC","Helvetica Neue",sans-serif;-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+svg{display:block}
+.view{position:fixed;inset:0;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+.view[hidden]{display:none}
+.sprite{position:absolute}
+/* 聊天页整页滚动（不是里面一个滚动框）：安卓系统「长截屏」只认整页滚动。顶栏、输入区用 sticky 贴边 */
+html,body{overscroll-behavior-y:contain}
+#chat{position:relative;inset:auto;min-height:100%;padding-top:0}
+#chat .bar{position:sticky;top:0;z-index:3;background:var(--bg);height:calc(50px + env(safe-area-inset-top));padding-top:env(safe-area-inset-top)}
+#msgs{flex:1}
+.foot{position:sticky;bottom:0;z-index:3;background:var(--bg)}
+.scroll{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+
+/* 没有任何后端时的说明页 */
+.nb{margin:auto;max-width:440px;padding:32px 24px;overflow-y:auto}
+.nb h1{font-size:20px;margin:0 0 14px}
+.nb p{margin:0 0 14px;color:var(--mute)}
+.nb ul{list-style:none;margin:0 0 16px;padding:0}
+.nb li{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;margin-bottom:8px;border-radius:12px;background:var(--bubble)}
+.nb code{font:13.5px/1.45 ui-monospace,Menlo,monospace;background:var(--codebg);padding:1px 6px;border-radius:5px}
+@media (prefers-reduced-motion:reduce){*,::before,::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}

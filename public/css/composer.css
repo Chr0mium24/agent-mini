@@ -1,0 +1,74 @@
+/* 输入区 */
+.inbar{flex:none;padding:8px 10px max(10px,env(safe-area-inset-bottom));position:relative}
+/* 引用：消息里选中字 → 输入框上方浮出「引用」；点了挂在输入框上面 */
+.qsel{position:absolute;left:50%;bottom:calc(100% + 10px);transform:translateX(-50%);display:flex;align-items:center;gap:6px;padding:7px 15px 7px 12px;border-radius:18px;background:var(--card);color:var(--ink);font-size:14px;line-height:1.4;box-shadow:0 6px 18px rgba(0,0,0,.18),0 0 0 1px var(--edge);z-index:5;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.qsel[hidden]{display:none}
+.qsel svg{color:var(--acc)}
+.qbar{display:flex;align-items:flex-start;margin:0 4px 8px;padding:5px 0 5px 10px;border-left:3px solid var(--acc);background:var(--bubble);border-radius:3px 10px 10px 3px}
+.qbar:empty{display:none}
+.qbar span{flex:1;min-width:0;font-size:13.5px;line-height:1.45;color:var(--mute);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap;word-break:break-word}
+.qbar button{flex:none;width:34px;height:22px;display:flex;align-items:center;justify-content:center;color:var(--mute)}
+.tray{grid-area:tray;display:none;gap:9px;min-width:0;align-self:stretch;align-items:center;overflow-x:auto;scrollbar-width:none;padding:3px 8px 0 2px}
+.tray::-webkit-scrollbar{display:none}
+.in.tall .tray{display:flex}
+.tray.tail{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 24px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 24px),transparent)}
+.th{position:relative;width:36px;height:36px;flex:none;--p:0;cursor:zoom-in}
+.th .im{position:absolute;inset:0;border-radius:9px;overflow:hidden;background:var(--bubble)}
+.th img,.upi img{filter:grayscale(calc(1 - var(--p))) blur(calc(6px - var(--p) * 6px)) brightness(calc(1.25 - var(--p) * .25));transition:filter .6s ease-out}
+.th img{display:block;width:100%;height:100%;object-fit:cover}
+.pb{position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--acc);transform-origin:left;transform:scaleX(var(--p));transition:transform .3s,opacity .4s .2s}
+.ok>.pb,.ok>.im>.pb{opacity:0}
+.th.err .im::after,.upi.err::after{content:"";position:absolute;inset:0;border:2px solid var(--err);border-radius:inherit}
+.th .rm{position:absolute;z-index:1;top:-11px;right:-11px;width:28px;height:28px;color:var(--card);display:flex;align-items:center;justify-content:center}
+.th .rm::before{content:"";position:absolute;inset:6px;border-radius:8px;background:var(--mute);box-shadow:0 0 0 1.5px var(--card)}
+.th .rm svg{position:relative}
+.th.doc{width:auto;max-width:140px;cursor:pointer}
+.th.doc .im{position:relative;height:100%;display:flex;align-items:center;gap:6px;padding:0 12px 0 9px;border:1px solid var(--edge);background:var(--card);opacity:calc(.55 + var(--p) * .45);transition:opacity .4s}
+.th.doc b{flex:none;font-size:11px;font-weight:700;color:var(--acc);letter-spacing:.02em;text-transform:uppercase}
+.th.doc .fn{min-width:0;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 拖文件进来 */
+.drop{position:fixed;inset:0;z-index:25;pointer-events:none;display:flex;align-items:center;justify-content:center;color:var(--acc);background:color-mix(in srgb,var(--acc) 7%,transparent);box-shadow:inset 0 0 0 2px var(--acc);border-radius:14px}
+.drop[hidden]{display:none}
+/* 一行：附件键 字 发送键。多行或有附件（.tall）：字占满整宽，底下一排 = 附件键 + 附件 + 发送键 */
+.in{position:relative;min-height:48px;border-radius:24px;background:var(--card);border:1px solid var(--edge);display:grid;grid-template-columns:40px minmax(0,1fr) 42px;grid-template-areas:"pick inp send";align-items:center;padding:0 2px 0 4px;cursor:text}
+.in.tall{grid-template-areas:"inp inp inp" "pick tray send";padding-bottom:2px}
+.pick{grid-area:pick;justify-self:center;position:relative;width:36px;height:36px;border-radius:18px;display:flex;align-items:center;justify-content:center;color:var(--mute);flex:none}
+.pick:active{background:var(--bubble)}
+/* 手机：点 = 选图；按住 0.45 秒图标变橙，松手 = 选任意文件，按住后滑出按钮再松手 = 取消 */
+.pick{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none;touch-action:none}
+.pick svg{transition:transform .18s cubic-bezier(.2,.8,.2,1)}
+.pick.arm{color:var(--acc);background:var(--bubble)}
+.pick.arm svg{transform:scale(1.15) rotate(-12deg)}
+.in #inp{grid-area:inp;position:relative;width:100%;min-width:0;border:0;outline:0;background:none;color:var(--ink)}
+.in #inp::placeholder{color:var(--mute);opacity:.8}
+/* 多行输入框，跟着字数长高；Enter 发送，电脑上 Shift+Enter 换行 */
+.in textarea{font:inherit;line-height:22px;padding:12px 4px;border:0;resize:none;display:block;scrollbar-width:thin}
+.in textarea#inp{height:46px;overflow-y:hidden}
+.in.tall textarea#inp{padding:12px 12px 4px 12px}
+.in textarea.tam{position:absolute;left:0;top:0;height:0!important;padding:0;overflow:hidden;visibility:hidden;pointer-events:none}
+/* 已用上下文 = 输入框的底边，两头顺着圆角弯上去一点；到 80% 变实 */
+.ctx{position:absolute;left:-1px;bottom:-1px;width:calc(100% + 2px);height:24px;overflow:visible;pointer-events:none;fill:none;stroke:var(--acc);stroke-width:2.5;stroke-linecap:round}
+.ctx path{opacity:.55;transition:stroke-dasharray 1s cubic-bezier(.4,0,.2,1),opacity .4s}
+.ctx.drain path{transition-duration:1.4s,.4s}
+.ctx.hi path{opacity:1}
+.ctx.cut path{transition:none}
+.ctx.none{visibility:hidden}
+/* 发送键：外圈 = 已用额度（5 小时和 7 天里用得更多的那个），正在跑时也一直显示 */
+.send{grid-area:send;position:relative;width:42px;height:42px;flex:none;display:flex;align-items:center;justify-content:center;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.send .sb{position:relative;width:34px;height:34px;border-radius:17px;background:var(--acc);color:var(--onacc);display:flex;align-items:center;justify-content:center;transition:background-color .3s,color .3s,box-shadow .3s,opacity .25s,transform .18s ease-out}
+.send.off .sb{opacity:.35}
+.send.press .sb{transform:scale(.9)}
+.send.press .qs{transform:scale(1.14)}
+.send .sb svg{position:absolute;transition:transform .4s cubic-bezier(.3,1.5,.5,1),opacity .25s}
+.send .sq{opacity:0;transform:rotate(-90deg) scale(.3);color:var(--bg)}
+.send.run .sb{background:var(--ink)}
+.send.run .ar{opacity:0;transform:rotate(90deg) scale(.3)}
+.send.run .sq{opacity:1;transform:none}
+/* 上下文快满、框里没东西：箭头朝左 = 压缩，颜色反过来；不描边，外面已经有额度圈了 */
+.send.left .sb{background:none;color:var(--acc)}
+.send.left .ar{transform:rotate(-90deg)}
+.qs{position:absolute;inset:0;width:42px;height:42px;pointer-events:none;transition:transform .18s ease-out}
+.qs circle{fill:none;stroke-width:2.5}
+.qs .bg{stroke:var(--line)}
+.qs .fg{stroke:var(--q);stroke-linecap:round;transition:stroke-dasharray .8s ease,stroke .3s}
+.send.low .qs .fg{stroke:var(--qhi)}

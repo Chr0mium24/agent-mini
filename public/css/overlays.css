@@ -1,0 +1,97 @@
+/* 手机：点顶栏标题弹出会话单，直接换会话；长按一行 = 钉在最上面 */
+html:not(.desk) .bar .ttl{align-self:stretch;align-items:center;cursor:pointer;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:none}
+.swc{position:fixed;z-index:12;left:10px;right:10px;top:calc(56px + env(safe-area-inset-top));max-height:min(62vh,440px);overflow-y:auto;overscroll-behavior:contain;background:var(--card);border-radius:16px;padding:6px;box-shadow:0 12px 30px rgba(0,0,0,.16),0 0 0 1px var(--edge);transform-origin:50% 0}
+.swc[hidden]{display:none}
+.swr{display:flex;align-items:center;width:100%;height:46px;padding:0 12px;border-radius:11px;font-size:15.5px;text-align:left;touch-action:pan-y;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.swr .s{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.swr.on{background:var(--bubble)}
+.swr:active{background:var(--bubble)}
+.swr.hov{box-shadow:inset 0 0 0 2px var(--acc)}
+.swr .dr{flex:none;margin-left:7px;color:var(--mute)}
+.swr .dot{flex:none;width:7px;height:7px;border-radius:4px;background:var(--acc);margin-left:8px}
+.swr .pn{flex:none;margin-left:auto;padding-left:10px;box-sizing:content-box;color:var(--acc)}
+.swr .wk+.pn{margin-left:0}
+/* 新会话选电脑上的文件夹：点一行进去，右上角定下来 */
+.fpk{position:fixed;z-index:12;height:min(52vh,380px);display:flex;flex-direction:column;background:var(--card);border-radius:16px;box-shadow:0 12px 30px rgba(0,0,0,.16),0 0 0 1px var(--edge);overflow:hidden;transform-origin:40px 100%}
+.fpk[hidden]{display:none}
+.fpk .fp-fh{flex:none;display:flex;align-items:center;height:50px;padding:0 10px 0 4px;border-bottom:1px solid var(--line)}
+.fpk .fp-fb{flex:none;width:38px;height:42px;display:flex;align-items:center;justify-content:center}
+.fpk .fp-fb:disabled{opacity:.25}
+.fpk .fp-fp{flex:1;min-width:0;display:flex;font-size:15px;white-space:nowrap}
+.fpk .fp-fp i{font-style:normal;color:var(--mute);overflow:hidden;text-overflow:ellipsis}
+.fpk .fp-fp b{flex:none;max-width:75%;font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.fpk .fp-fk{flex:none;margin-left:10px;height:32px;padding:0 14px;border-radius:16px;font-size:14px;background:var(--acc);color:var(--onacc)}
+.fpk .fp-fk:active{opacity:.7}
+.fpk .fp-fl{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:6px}
+.fpk .fp-fr{display:block;width:100%;height:42px;padding:0 12px;border-radius:11px;font-size:15px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fpk .fp-fr:active{background:var(--bubble)}
+.opt.fdir{display:flex;align-items:center;gap:5px}
+/* 额度卡片 */
+.qcard{position:fixed;z-index:20;width:262px;background:var(--ink);color:var(--bg);border-radius:14px;padding:10px 14px;font-size:13px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.qcard[hidden]{display:none}
+.qcard .r{display:grid;grid-template-columns:44px 1fr 34px 70px;gap:8px;align-items:center;margin:4px 0}
+.qcard .b{height:6px;border-radius:3px;background:rgba(128,128,128,.35);overflow:hidden}
+.qcard .b i{display:block;height:100%;border-radius:3px;background:var(--qc);width:0;transition:width .35s cubic-bezier(.2,.8,.2,1)}
+.qcard .b i.hi{background:var(--qhi)}
+.qcard .r span:nth-child(3){text-align:right;font-variant-numeric:tabular-nums}
+.qcard .r span:last-child{opacity:.6;font-size:12px;text-align:right;white-space:nowrap}
+
+/* 看大图 */
+.viewer{position:fixed;inset:0;z-index:30;background:rgba(10,10,10,.94);touch-action:none;overflow:hidden}
+.viewer[hidden]{display:none}
+#vimg{position:absolute;max-width:none;transform-origin:center;user-select:none;-webkit-user-select:none;-webkit-user-drag:none}
+/* 模型 / 思考等级：chip 下面一张格子，横着是模型，越往下想得越久（条越长） */
+.chip.act{border-color:var(--ink);color:var(--ink)}
+.chip .sep{margin:0 3px}
+.reel{position:relative;display:inline-block;overflow:hidden;height:18px;vertical-align:top}
+.reel span{display:inline-block;line-height:18px;white-space:nowrap}
+.reel span.out{position:absolute;left:0;top:0}
+.grid{position:fixed;right:8px;top:60px;z-index:10;background:var(--card);border-radius:16px;padding:8px 8px 3px;box-shadow:0 12px 30px rgba(0,0,0,.16),0 0 0 1px var(--edge);transform-origin:calc(100% - 44px) -10px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.grid[hidden]{display:none}
+.grid svg{display:block;width:170px;overflow:visible}
+.grid .dg path{fill:none;stroke:var(--ink);stroke-width:3;stroke-linecap:round;opacity:.2;transition:stroke .18s,opacity .18s}
+.grid .dg circle{fill:var(--card);stroke:var(--ink);stroke-width:2;stroke-opacity:.3;transition:stroke .18s,stroke-opacity .18s}
+.grid .dg.on path{stroke:var(--acc);opacity:1}
+.grid .dg.on circle{stroke:var(--acc);stroke-opacity:1}
+.grid .dh{stroke:var(--acc);stroke-width:2;stroke-linecap:round;vector-effect:non-scaling-stroke;transition:stroke .18s}
+.grid .dp,.grid .dk{fill:var(--acc);transition:fill .18s}
+.grid .dp{transform-box:fill-box;transform-origin:center}
+.grid.ultra{--acc:var(--ult)}
+.chip.ultra,.chip.ultra.act,.chip.ultra:hover{border-color:var(--ult);color:var(--ult)}
+.grid .dh,.grid .dk{transition:transform .22s cubic-bezier(.2,.8,.2,1),stroke .18s,fill .18s}
+.grid.drag .dh,.grid.drag .dk{transition-duration:.09s}
+.grid .dw{position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;opacity:0}
+.grid.wv .dg path,.grid.wv .dg circle{transition-delay:var(--d)}
+.grid .dr{text-align:center;font-size:12px;font-weight:600;color:var(--ink);padding:1px 0 3px;white-space:nowrap}
+.grid .dr b{color:var(--acc);font-weight:600}
+.grid .dr i{font-style:normal;color:var(--mute);font-weight:400;margin:0 .35em}
+/* 只读分享：顶栏 chip 左边一个图标；点开一个小面板：已有链接（时间 · 复制 · ×）+ 新建 */
+.ab[data-act=share]{display:none;position:relative;-webkit-touch-callout:none;touch-action:manipulation}
+#msgs>.a[data-i]:not(:has(~ .a[data-i])) .ab[data-act=share]{display:flex}
+.ab.has::after{content:"";position:absolute;right:5px;top:5px;width:5px;height:5px;border-radius:3px;background:var(--acc);box-shadow:0 0 0 1.5px var(--bg)}
+.ab.rdy{color:var(--acc);opacity:1;background:var(--wave)}
+.ab.act{color:var(--ink);opacity:1;background:var(--bubble)}
+.shz{padding:9px 10px;font-size:13px;color:var(--mute);text-align:center}
+.shp{position:fixed;z-index:12;overflow-y:auto;overscroll-behavior:contain;width:212px;max-width:calc(100vw - 16px);background:var(--card);border-radius:14px;padding:5px;box-shadow:0 12px 30px rgba(0,0,0,.16),0 0 0 1px var(--edge)}
+.shp[hidden]{display:none}
+.shr{display:flex;align-items:center;height:38px;padding-left:10px;border-radius:9px;transition:opacity .2s}
+.shr.go{opacity:.35;pointer-events:none}
+.shr .shd{flex:none;padding:0 4px 0 6px;font-size:12.5px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.shr a{flex:1;min-width:0;font-size:14px;color:var(--ink);text-decoration:none;font-variant-numeric:tabular-nums;white-space:nowrap}
+.shr button{width:34px;height:34px;flex:none;border-radius:9px;display:flex;align-items:center;justify-content:center;color:var(--mute);transition:color .15s,background-color .15s}
+.shr .shx.arm{color:#fff;background:var(--qhi)}
+.she{padding:2px 10px 6px;font-size:12.5px;line-height:1.4;color:#c0392b}
+@media (hover:hover){.shr button:hover{color:var(--ink);background:var(--bubble)}.shr .shx.arm:hover{color:#fff;background:var(--qhi)}}
+
+/* 页面切换：标题从列表飞到顶栏 */
+::view-transition-group(ttl){animation-duration:.42s;animation-timing-function:cubic-bezier(.2,.8,.2,1)}
+::view-transition-old(ttl),::view-transition-new(ttl){width:auto;height:auto}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.34s;animation-timing-function:cubic-bezier(.2,.8,.2,1)}
+::view-transition-old(root){animation-name:vt-out}
+::view-transition-new(root){animation-name:vt-in}
+html.back::view-transition-old(root){animation-name:vt-out-r}
+html.back::view-transition-new(root){animation-name:vt-in-r}
+@keyframes vt-out{to{opacity:0;transform:translateX(-28px)}}
+@keyframes vt-in{from{opacity:0;transform:translateX(28px)}}
+@keyframes vt-out-r{to{opacity:0;transform:translateX(28px)}}
+@keyframes vt-in-r{from{opacity:0;transform:translateX(-28px)}}
