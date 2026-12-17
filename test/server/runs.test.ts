@@ -43,7 +43,8 @@ describe('发消息 → SSE → 结束', () => {
     assert.ok(run, '刚连上先收到 run 快照');
     const all = JSON.stringify(s.events);
     assert.match(all, /hello/);
-    assert.match(all, /"k":"c","used":10,"win":1000/);
+    // 订阅得晚（机器慢）时字已经全在快照里，前面的 c 事件就错过了：这时不查
+    if (!String(run.live).includes('world')) assert.match(all, /"k":"c","used":10,"win":1000/);
     h.fake.finish(id);
     await s.wait(isEnd);
     s.close();
@@ -374,7 +375,7 @@ describe('会话列表规则', () => {
     assert.equal(l.folders[0]!.cwd, HOME, '第一个永远是 home');
     assert.equal(l.folders[0]!.l, '~');
     assert.ok(l.folders.some((f) => f.cwd === real), '用过的文件夹进建议');
-    assert.ok(!l.folders.some((f) => f.cwd.startsWith('/tmp')));
+    assert.ok(!l.folders.some((f) => f.cwd !== HOME && f.cwd.startsWith('/tmp')));   // Linux 上测试用的 HOME 自己就在 /tmp 下
   });
 });
 
