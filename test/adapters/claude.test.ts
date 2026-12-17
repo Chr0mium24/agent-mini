@@ -122,6 +122,21 @@ describe('claude 列表', () => {
     assert.ok(!plain.includes(id(15)) && !plain.includes(id(16)));
   });
 
+  it('排序时间用最后一条消息的时间，不被桌面 App 追加的记账记录刷新', async () => {
+    const cwd = '/home/me/clock';
+    const f = session(50, cwd, jl(user('hi', cwd, {}, 5000), asst([{ type: 'text', text: 'ok' }], 6000),
+      { type: 'cost-state', sessionId: id(50), totalCostUSD: 1 },
+      { type: 'api-request-route', provider: 'anthropic', sessionId: id(50) },
+      { type: 'last-prompt', sessionId: id(50), lastPrompt: 'hi' }));
+    const now = Date.now() / 1000;
+    fs.utimesSync(f, now, now);   // 文件刚被 App 写过
+    const { a } = make();
+    const got = (await a.list(noOwn)).find((x) => x.id === id(50));
+    assert.equal(got!.mtimeMs, T0 + 6000);
+    assert.equal((await a.read(id(50))).mtimeMs, T0 + 6000);
+    fs.rmSync(f);
+  });
+
   it('find：按 id 找文件；不是 UUID 或不存在返回 null', async () => {
     const { a } = make();
     assert.equal(await a.find(id(1)), path.join(projDir('/home/me/proj'), id(1) + '.jsonl'));

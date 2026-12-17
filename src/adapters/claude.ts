@@ -113,7 +113,20 @@ function quotaOf(info: unknown): Quota | null {
 }
 
 // ---------- 会话文件摘要（只读头尾） ----------
-interface FileInfo { id: string; cwd: string | null; entry: string | null; custom: string | null; ai: string | null; first: string | null }
+interface FileInfo { id: string; cwd: string | null; entry: string | null; custom: string | null; ai: string | null; first: string | null; last: number | null }
+// 最后一条带 timestamp 的记录的时间 = 最后一次真的说话。桌面 App 会往文件尾追加 cost-state / api-request-route 这类记账记录
+// （没有 timestamp），把文件 mtime 刷新成现在，不能拿 mtime 当会话时间（旧会话会挤进「最近」）。
+const TS_RE = /"timestamp":"(\d{4}-\d{2}-\d{2}T[^"]+)"/;
+function lastActivity(ls: string[]): number | null {
+  for (let i = ls.length - 1; i >= 0; i--) {
+    if (!ls[i].includes('"timestamp":"')) continue;
+    const m = TS_RE.exec(ls[i]);
+    if (!m) continue;
+    const t = Date.parse(m[1]);
+    if (Number.isFinite(t)) return t;
+  }
+  return null;
+}
 // buf 里的行；dropFirst = 开头可能是半行，dropLast = 结尾可能是半行
 function lines(buf: Buffer, dropFirst: boolean, dropLast: boolean): string[] {
   let a = 0, b = buf.length;
@@ -148,7 +161,7 @@ export const createClaude: CreateAdapter = (host: AdapterHost): Adapter => {
     const hit = infoCache.get(file);
     if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) return hit.info;
     const head = await readBuf(file, 0, Math.min(st.size, HEAD));
-    const info: FileInfo = { id: path.basename(file, '.jsonl'), cwd: null, entry: null, custom: null, ai: null, first: null };
+    const info: FileInfo = { id: path.basename(file, '.jsonl'), cwd: null, entry: null, custom: null, ai: null, first: null, last: null };
     const scan = (ls: string[]) => {
       for (const l of ls) {
         if (l.startsWith('{"type":"custom-title"')) { const d = obj(tryJSON(l)); info.custom = str(d.customTitle) || null; continue; }
@@ -161,14 +174,18 @@ export const createClaude: CreateAdapter = (host: AdapterHost): Adapter => {
         if (!info.first) { const t = promptText(humanContent(d)); if (t) info.first = t; }
       }
     };
-    scan(lines(head, false, st.size > HEAD));
+    const headLines = lines(head, false, st.size > HEAD);
+    scan(headLines);
+    info.last = lastActivity(headLines);
     if (st.size > HEAD) {
-      // 文件尾：改名（custom-title / ai-title）是追加在后面的
+      // 文件尾：改名（custom-title / ai-title）是追加在后面的；最后说话时间也在尾巴上
       const tail = await readBuf(file, Math.max(HEAD, st.size - TAIL), st.size);
-      for (const l of lines(tail, true, false)) {
+      const tailLines = lines(tail, true, false);
+      for (const l of tailLines) {
         if (l.startsWith('{"type":"custom-title"')) { const d = obj(tryJSON(l)); info.custom = str(d.customTitle) || null; }
         else if (l.startsWith('{"type":"ai-title"')) { const d = obj(tryJSON(l)); info.ai = str(d.aiTitle) || null; }
       }
+      info.last = lastActivity(tailLines) ?? info.last;
     }
     // 第一句就带图：图是 base64 存在那一行里的，一行几百 KB，上面按短行找会漏掉，整个会话就被当成空的。往后多读一段，长行也解析
     if (!info.cwd || (!info.first && !info.custom && !info.ai)) {   // 有标题但 cwd 没读到，也会被当成没目录的藏掉
@@ -276,7 +293,7 @@ export const createClaude: CreateAdapter = (host: AdapterHost): Adapter => {
           if (!info.first && !info.custom && !info.ai) continue;   // 空会话
         }
         const title = (a && a.title) || info.custom || info.ai || (mine && mine.title) || (info.first || '').slice(0, 60) || '(无标题)';
-        const it: SessionSummary = { id: info.id, title: oneLine(title), cwd: info.cwd || (mine && mine.cwd) || HOME, mtimeMs: Math.round(st.mtimeMs) };
+        const it: SessionSummary = { id: info.id, title: oneLine(title), cwd: info.cwd || (mine && mine.cwd) || HOME, mtimeMs: Math.round(info.last ?? st.mtimeMs) };
         if (group) it.group = group;
         out.push(it);
       }
@@ -313,7 +330,7 @@ export const createClaude: CreateAdapter = (host: AdapterHost): Adapter => {
     const st = await fsp.stat(file);
     const info = await fileInfo(file, st);
     res.title = oneLine((app && app.title) || info.custom || info.ai || (info.first || '').slice(0, 60) || '');
-    res.mtimeMs = st.mtimeMs;
+    res.mtimeMs = info.last ?? st.mtimeMs;
     const end = Math.min(o.end ?? st.size, st.size);
     const start = Math.max(0, end - CHUNK);
     const buf = await readBuf(file, start, end);
