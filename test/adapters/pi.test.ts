@@ -1,12 +1,14 @@
 // pi 适配器：列表过滤和标题来源、读会话（树状分支）、跑一轮。全部用自己编的会话文件和假 pi，指到临时目录。
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { createPi } from '../../src/adapters/pi.ts';
 import type { Adapter, Item, OwnedSession } from '../../src/adapters/types.ts';
-import { PNG, fakeBin, fakeHost, pngB64, rm, runOnce, statuses, tmpDir } from './helpers.ts';
+import { PNG, fakeBin, fakeHost, pngB64, rm, runOnce, sleep, statuses, tmpDir } from './helpers.ts';
 import type { FakeHost } from './helpers.ts';
 
 const T0 = Date.parse('2026-12-01T10:00:00.000Z');
@@ -14,7 +16,7 @@ const iso = (ms: number) => new Date(T0 + ms).toISOString();
 const id = (n: number) => `00000000-0000-4000-a000-${String(n).padStart(12, '0')}`;
 const jl = (...o: unknown[]) => o.map((x) => JSON.stringify(x)).join('\n') + '\n';
 
-let root: string, home: string, work: string, fake: string;
+let root: string, home: string, work: string, fake: string, goKeyEnv: string | undefined;
 function session(n: number, body: string, dir = '--home-me-proj--'): string {
   const d = path.join(home, 'sessions', dir);
   fs.mkdirSync(d, { recursive: true });
@@ -42,8 +44,9 @@ before(() => {
   fs.mkdirSync(work, { recursive: true });
   fake = fakeBin(root, 'pi', 'pi');
   process.env.FAKE_PI_HOME = home;
+  goKeyEnv = process.env.OPENCODE_API_KEY; delete process.env.OPENCODE_API_KEY;   // 额度用例自己写 auth.json，别让外壳的 key 混进来
 });
-after(() => { delete process.env.FAKE_PI_HOME; rm(root); });
+after(() => { delete process.env.FAKE_PI_HOME; if (goKeyEnv !== undefined) process.env.OPENCODE_API_KEY = goKeyEnv; rm(root); });
 
 const make = (options: Record<string, unknown> = {}): { a: Adapter; host: FakeHost } => {
   const host = fakeHost({ home, bin: fake, ...options });
@@ -307,5 +310,85 @@ describe('pi 跑一轮', () => {
     assert.match(r.close.err, /没找到 pi/);
     assert.match(r.id!, /^[0-9a-f-]{36}$/);
     assert.equal(r.idError, null);
+  });
+});
+
+describe('pi 额度（opencode-go 套餐）', () => {
+  const homeOf = (name: string, auth?: unknown): string => {
+    const h = path.join(root, name);
+    fs.mkdirSync(h, { recursive: true });
+    if (auth !== undefined) fs.writeFileSync(path.join(h, 'auth.json'), JSON.stringify(auth));
+    return h;
+  };
+  const listen = (fn: http.RequestListener): Promise<{ url: string; close: () => Promise<void> }> => new Promise((resolve) => {
+    const srv = http.createServer(fn);
+    srv.listen(0, '127.0.0.1', () => {
+      const { port } = srv.address() as AddressInfo;
+      resolve({ url: `http://127.0.0.1:${port}`, close: () => new Promise((r) => srv.close(() => r())) });
+    });
+  });
+  const USAGE = { usage: {
+    rolling: { status: 'ok', percent: 12.5, resetsAt: '2026-12-17T18:18:31.000Z' },
+    weekly: { status: 'ok', percent: 9, resetsAt: '2026-12-21T00:00:00.000Z' },
+    monthly: { status: 'ok', percent: 100, resetsAt: '2027-01-17T07:09:56.000Z' },
+  } };
+  const unix = (s: string) => Math.floor(Date.parse(s) / 1000);
+
+  it('有 key：caps.quota=true；refreshQuota 带 Bearer 问用量接口，rolling/weekly/monthly → fh/sd/mo', async () => {
+    let seen: { url?: string; auth?: string } = {};
+    const srv = await listen((req, res) => {
+      seen = { url: req.url, auth: req.headers.authorization };
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify(USAGE));
+    });
+    try {
+      const h = homeOf('home-go', { 'opencode-go': { type: 'api_key', key: 'k-go' }, 'ollama-cloud': { type: 'api_key', key: 'k-other' } });
+      const { a: p } = make({ home: h, quotaUrl: srv.url + '/zen/go/v1/usage' });
+      assert.equal(p.caps.quota, true);
+      const q = await p.refreshQuota!();
+      assert.equal(seen.url, '/zen/go/v1/usage');
+      assert.equal(seen.auth, 'Bearer k-go');
+      assert.deepEqual(q && [q.fh, q.sd, q.mo], [
+        { utilization: 0.125, resetsAt: unix('2026-12-17T18:18:31.000Z') },
+        { utilization: 0.09, resetsAt: unix('2026-12-21T00:00:00.000Z') },
+        { utilization: 1, resetsAt: unix('2027-01-17T07:09:56.000Z') },
+      ]);
+      assert.ok(q!.at > 0);
+    } finally { await srv.close(); }
+  });
+
+  it('没 key：caps.quota=false，refreshQuota 返回 null；403 / 坏 JSON 也当没有', async () => {
+    const { a: none } = make({ home: homeOf('home-nokey') });
+    assert.equal(none.caps.quota, false);
+    assert.equal(await none.refreshQuota!(), null);
+
+    let calls = 0;
+    const srv = await listen((req, res) => {
+      calls++;
+      if (req.url === '/forbidden') { res.statusCode = 403; res.end('{"error":"no go plan"}'); } else res.end('not json');
+    });
+    try {
+      const h = homeOf('home-go2', { 'opencode-go': { type: 'api_key', key: 'k' } });
+      const { a: p } = make({ home: h, quotaUrl: srv.url + '/forbidden' });
+      assert.equal(p.caps.quota, true);
+      assert.equal(await p.refreshQuota!(), null);
+      const { a: p2 } = make({ home: h, quotaUrl: srv.url + '/garbage' });
+      assert.equal(await p2.refreshQuota!(), null);
+      assert.equal(calls, 2);
+    } finally { await srv.close(); }
+  });
+
+  it('一轮结束时顺手刷新额度（on.quota）', async () => {
+    const srv = await listen((req, res) => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(USAGE)); });
+    try {
+      const h = homeOf('home-go3', { 'opencode-go': { type: 'api_key', key: 'k' } });
+      const { a: p } = make({ home: h, quotaUrl: srv.url + '/usage' });
+      const r = await runOnce(p, { id: null, cwd: work, text: 'hi', images: [], startOff: 0 });
+      assert.equal(r.close.code, 0);
+      for (let i = 0; i < 40 && !r.ev.some((x) => x.e === 'quota'); i++) await sleep(50);
+      const q = r.ev.find((x) => x.e === 'quota') as { fh?: { utilization: number }; mo?: { utilization: number } } | undefined;
+      assert.equal(q && q.fh && q.fh.utilization, 0.125);
+      assert.equal(q && q.mo && q.mo.utilization, 1);
+    } finally { await srv.close(); }
   });
 });

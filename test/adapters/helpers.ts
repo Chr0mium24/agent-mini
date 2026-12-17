@@ -46,7 +46,7 @@ export type Ev =
   | { e: 'text'; t: string; nb: boolean }
   | { e: 'ctx'; used: number; win: number | null; model: string | null }
   | { e: 'thinking'; n: number }
-  | { e: 'quota'; fh: unknown; sd: unknown }
+  | { e: 'quota'; fh: unknown; sd: unknown; mo?: unknown }
   | { e: 'compacted'; used?: number }
   | { e: 'close'; code: number | null; sig: string | null; err: string };
 export interface RunResult { ev: Ev[]; id: string | null; closes: number; close: Extract<Ev, { e: 'close' }>; idError: Error | null }
@@ -61,7 +61,7 @@ export async function runOnce(a: Adapter, req: RunRequest, opt: { onStart?: (h: 
     text: (t, nb) => { ev.push({ e: 'text', t, nb }); },
     ctx: (u) => { ev.push({ e: 'ctx', used: u.used, win: u.win, model: u.model }); },
     thinking: (n) => { ev.push({ e: 'thinking', n }); },
-    quota: (q) => { ev.push({ e: 'quota', fh: q.fh, sd: q.sd }); },
+    quota: (q) => { ev.push({ e: 'quota', fh: q.fh, sd: q.sd, ...(q.mo !== undefined ? { mo: q.mo } : {}) }); },
     compacted: (used) => { ev.push(used === undefined ? { e: 'compacted' } : { e: 'compacted', used }); },
     close: (code, sig, err) => { closes++; ev.push({ e: 'close', code, sig, err }); resolveClose(); },
   };

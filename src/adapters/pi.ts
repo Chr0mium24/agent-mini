@@ -10,8 +10,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { EFFORTS } from './types.ts';
 import type {
-  Adapter, AdapterHost, CreateAdapter, Effort, ImageRef, Item, ModelDef, ModelInfo, OwnedSession, ReadOptions, RunEvents, RunHandle,
-  RunRequest, SessionSummary, StatusKey, Transcript,
+  Adapter, AdapterHost, CreateAdapter, Effort, ImageRef, Item, ModelDef, ModelInfo, OwnedSession, Quota, QuotaWindow, ReadOptions, RunEvents,
+  RunHandle, RunRequest, SessionSummary, StatusKey, Transcript,
 } from './types.ts';
 import type { Obj } from '../lib/jsonl.ts';
 import { UUID, arr, clip, expandHome, findBin, isObj, num, obj, readBuf, spawnJob, statusGate, str, tryJSON } from '../lib/jsonl.ts';
@@ -21,6 +21,19 @@ const WANT: ModelDef[] = [
   { id: 'opencode-go/deepseek-v4.1-flash', label: 'DeepSeek V4.1 Flash' }, { id: 'opencode-go/glm-5.3', label: 'GLM-5.3' },
   { id: 'opencode-go/glm-5.3-flash', label: 'GLM-5.3-Flash' }, { id: 'opencode-go/kimi-k3', label: 'Kimi K3' },
 ];
+// opencode-go 套餐额度：GET https://opencode.ai/zen/go/v1/usage，Bearer 是 pi auth.json 里 opencode-go 的 key；
+// 回 { usage: { rolling, weekly, monthly } }，percent 0–100，resetsAt 是 ISO 时间。映射成和 Claude / Codex 一样的额度窗口
+const GO_USAGE = 'https://opencode.ai/zen/go/v1/usage';
+function goWin(v: unknown): QuotaWindow | null {
+  if (!isObj(v) || typeof v.percent !== 'number' || !Number.isFinite(v.percent)) return null;
+  const t = typeof v.resetsAt === 'string' ? Date.parse(v.resetsAt) : NaN;
+  return { utilization: Math.min(1, Math.max(0, v.percent / 100)), resetsAt: Number.isFinite(t) ? Math.floor(t / 1000) : null };
+}
+function goQuota(j: unknown): Quota | null {
+  const u = obj(obj(j).usage);
+  const fh = goWin(u.rolling), sd = goWin(u.weekly), mo = goWin(u.monthly);
+  return fh || sd || mo ? { fh, sd, mo, at: Date.now() } : null;
+}
 const FILE = /_([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/;
 const CHUNK = 6 * 1024 * 1024;
 const MAX_ITEMS = 600;
@@ -77,6 +90,27 @@ export const createPi: CreateAdapter = (host: AdapterHost): Adapter => {
       ...(process.env.PATH || '/usr/bin:/bin:/usr/sbin:/sbin').split(':')];
     return { ...process.env, PATH: [...new Set(dirs)].join(':') };
   };
+
+  // ---------- 额度（opencode-go 套餐） ----------
+  const usageUrl = str(opt.quotaUrl) || GO_USAGE;
+  // key 在 pi 的 auth.json 的 opencode-go 条目里；没有就看环境变量（pi 自己也认 OPENCODE_API_KEY）
+  function goKey(): string | null {
+    try {
+      const k = str(obj(obj(tryJSON(fs.readFileSync(path.join(home, 'auth.json'), 'utf8')))['opencode-go']).key);
+      if (k) return k;
+    } catch { /* 没有 auth.json 或读不了 */ }
+    return str(process.env.OPENCODE_API_KEY) || null;
+  }
+  // 主动问一次（就一个 GET，不花模型额度）；问不到就当没有
+  async function refreshQuota(): Promise<Quota | null> {
+    const key = goKey();
+    if (!key) return null;
+    try {
+      const res = await fetch(usageUrl, { headers: { authorization: 'Bearer ' + key }, signal: AbortSignal.timeout(15e3) });
+      if (!res.ok) return null;
+      return goQuota(await res.json());
+    } catch { return null; }
+  }
 
   // ---------- 模型 ----------
   // 各模型的上下文窗口：pi --list-models 里取，十分钟刷一次；记在本子里，重启后读会话不用先等它
@@ -314,6 +348,7 @@ export const createPi: CreateAdapter = (host: AdapterHost): Adapter => {
       onEnd({ code, sig, stderr, fail }) {
         const s = stderr.split('\n').filter((l) => l.trim() && !/^Warning:/.test(l)).join('\n').trim();
         on.close(code, sig, fail || (err || (code ? s.slice(-600) || `退出码 ${code}` : '')).slice(0, 600));
+        void refreshQuota().then((q) => { if (q) on.quota(q); });   // 这一轮用掉的额度顺手更新（问不到就算了）
       },
     });
     return { proc, ready: Promise.resolve(id) };
@@ -322,12 +357,14 @@ export const createPi: CreateAdapter = (host: AdapterHost): Adapter => {
   return {
     id: 'pi',
     name: 'pi',
-    caps: { quota: false, compact: false, ultra: false },
+    // 配了 opencode-go 的 key 才报额度：没配的后端页面不画额度圈
+    caps: { get quota() { return goKey() !== null; }, compact: false, ultra: false },
     available: () => bin() !== null && fs.existsSync(home),
     models,
     list,
     find,
     read,
     start,
+    refreshQuota,
   };
 };

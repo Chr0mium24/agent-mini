@@ -18,8 +18,8 @@ export interface ModelInfo {
 
 /** 额度窗口：utilization 0–1，resetsAt 是 unix 秒 */
 export interface QuotaWindow { utilization: number; resetsAt: number | null }
-/** fh = 5 小时窗口，sd = 7 天窗口，at = 拿到这个数的时间（ms） */
-export interface Quota { fh: QuotaWindow | null; sd: QuotaWindow | null; at: number }
+/** fh = 5 小时窗口，sd = 7 天窗口，mo = 月窗口（只有报月额度的后端才有），at = 拿到这个数的时间（ms） */
+export interface Quota { fh: QuotaWindow | null; sd: QuotaWindow | null; mo?: QuotaWindow | null; at: number }
 
 export interface Capabilities {
   /** 会报额度：页面显示额度圈和额度卡片 */

@@ -13,8 +13,8 @@ export function quotaUsed(w) {
   if (w.resetsAt && Date.now() > w.resetsAt * 1000) return null;   // 窗口已经重置、还没拿到新数：不知道，别画成 0
   return Math.min(1, Math.max(0, w.utilization || 0));
 }
-// 圈只有一个：5 小时和 7 天哪个用掉的比例高就显示哪个（两个都要看就长按）
-function quotaTop(q) { const v = q ? [quotaUsed(q.fh), quotaUsed(q.sd)].filter((x) => x != null) : []; return v.length ? Math.max(...v) : null; }
+// 圈只有一个：5 小时、7 天（有月窗口的还有月）哪个用掉的比例高就显示哪个（都要看就长按）
+function quotaTop(q) { const v = q ? [quotaUsed(q.fh), quotaUsed(q.sd), quotaUsed(q.mo)].filter((x) => x != null) : []; return v.length ? Math.max(...v) : null; }
 let ringWas = null;
 export function renderRing(pulse) {
   const used = quotaTop(curQ()), pct = used == null ? null : Math.round(used * 100);
@@ -44,7 +44,7 @@ export function askQuota() {
   }, () => { S.askingQ = false; });
 }
 
-// 电脑版侧栏底部：5 小时 / 7 天额度（已用）+ 这个会话的上下文
+// 电脑版侧栏底部：5 小时 / 7 天（有的话还有月）额度（已用）+ 这个会话的上下文
 export function renderSide() {
   if (!isDesk()) return;
   const q = curQ(), c = S.cur && S.cur.ctx;
@@ -53,7 +53,7 @@ export function renderSide() {
     const l = quotaUsed(w), r = w && w.resetsAt && Date.now() < w.resetsAt * 1000 ? fmtReset(w.resetsAt * 1000) : '';
     return row(name, l, l != null && l >= 0.8 ? 'hi' : '', l == null ? '—' : Math.round(l * 100) + '%', r);
   };
-  let h = capsOf(S.bk).quota ? qrow('5 小时', q && q.fh) + qrow('7 天', q && q.sd) : '';
+  let h = capsOf(S.bk).quota ? qrow('5 小时', q && q.fh) + qrow('7 天', q && q.sd) + (q && q.mo != null ? qrow('月', q.mo) : '') : '';
   if (c && c.used != null) { const full = Math.min(c.win || CTX_FULL, CTX_FULL); h += row('上下文', Math.min(1, c.used / full), 'uc', fmtK(c.used), '/ ' + fmtK(full)); }
   setHTML($('#sq'), h);
 }
@@ -66,7 +66,7 @@ function qcardRows() {
     const r = w && w.resetsAt && Date.now() < w.resetsAt * 1000 ? fmtReset(w.resetsAt * 1000) : '';
     return `<div class="r"><span>${name}</span><div class="b"><i${l >= 0.8 ? ' class="hi"' : ''} data-w="${l == null ? 0 : Math.round(l * 100)}"></i></div><span>${l == null ? '—' : Math.round(l * 100) + '%'}</span><span>${r}</span></div>`;
   };
-  return row('5 小时', q && q.fh) + row('7 天', q && q.sd);
+  return row('5 小时', q && q.fh) + row('7 天', q && q.sd) + (q && q.mo != null ? row('月', q.mo) : '');
 }
 function showQuota(btn) {
   const card = $('#qcard');
