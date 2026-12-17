@@ -44,6 +44,23 @@ const make = (options: Record<string, unknown> = {}): { a: Adapter; host: FakeHo
 const noOwn = () => undefined;
 
 describe('claude 列表', () => {
+  it('第一句就带大图的会话也要列出来', async () => {
+    const cwd = '/home/me/pics';
+    const img = (kb: number) => ({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'A'.repeat(kb * 1024) } });
+    session(40, cwd, jl(user([img(100), { type: 'text', text: 'small pic' }], cwd), asst([{ type: 'text', text: 'ok' }], 1)));   // 行长过了短行上限，但还在文件头里
+    session(41, cwd, jl(user([img(600), { type: 'text', text: 'big pic' }], cwd), asst([{ type: 'text', text: 'ok' }], 1)));     // 一行就超过文件头
+    session(42, cwd, jl(user([img(600)], cwd)));                                                                                  // 只有图没有字
+    session(43, cwd, jl(user([img(600), { type: 'text', text: 'sdk pic' }], cwd, { entrypoint: 'sdk-cli' })));                    // 程序起的照样不列
+    session(44, cwd, jl(user([img(600), { type: 'text', text: 'titled pic' }], cwd), { type: 'ai-title', aiTitle: 'AI pic title' }));   // 有标题，cwd 只在那行长的里
+    const got = new Map((await make().a.list(noOwn)).map((x) => [x.id, x]));
+    assert.equal(got.get(id(44))?.title, 'AI pic title');
+    assert.equal(got.get(id(40))?.title, 'small pic');
+    assert.equal(got.get(id(41))?.title, 'big pic');
+    assert.equal(got.get(id(41))?.cwd, cwd);
+    assert.equal(got.get(id(42))?.title, '图片');
+    assert.equal(got.has(id(43)), false);
+    for (const n of [40, 41, 42, 43, 44]) fs.rmSync(path.join(projDir(cwd), id(n) + '.jsonl'));
+  });
   it('过滤规则、标题来源、桌面 App 归组', async () => {
     const cwd = '/home/me/proj';
     const long = 'x'.repeat(300 * 1024);
