@@ -104,6 +104,7 @@
 ### 规则和取舍
 
 - **一个会话最多 3 个面板。** 满了：收掉最早已提交的那个；一个都没提交就报错，让 AI 先在对话里问用户关哪个，再用 `close_panel`。
+- **页面上的 × 只是收起：** 手机回到对话；电脑右栏收起来，右上角角落按钮再展开（按会话记在本机 localStorage，不影响服务器上的面板和别的设备）。用户没有删除入口；删除只有 AI 的 `close_panel` 和满了自动收掉最早已提交的。
 - **双线不打架：** AI 改面板时用户已选的内容保留；AI 用 `set_value` / `values` 想覆盖的字段，用户在这一轮开始后动过（`hands` 里记的时间晚于 `turnAt`）就不覆盖，并在工具结果里告诉 AI。用户动了任何东西、或者 AI 改了面板，「已提交」回到未提交。
 - **字段类型保留 8 种：** `choice`、`slider`、`toggle`、`text`、`images`、`order`、`region`、`table`。演示项目里 `takes` / `curve` 两种是视频剪辑专用的，第一版去掉了。
 - **HTML 面板不用 `srcdoc`：** `srcdoc` 的文档继承聊天页的 CSP（`script-src` 只认 nonce），AI 写的内联脚本和 `onclick` 会被拦。改成 `GET /api/panel/frame` 给的独立页面，自带严格 CSP 头，`src` 装进 `<iframe sandbox="allow-scripts">`（没有 `same-origin`），两边只靠 `postMessage` 说话（消息种类见 `public/js/panel/inframe.js` 顶部）。

@@ -1,13 +1,12 @@
 // 面板这一栏的页面：标签、逐项的小条、正文（声明式面板由这里画）、底部按钮，以及手机上「对话 ↔ 临时应用」的整页切换。
 // 数据和同步在 store.js；HTML 面板的 iframe 在 frames.js；这里只管画和点。
-import { api } from '../api.js';
 import { capsOf } from '../backends.js';
-import { S, isDesk } from '../state.js';
+import { S, isDesk, lsJSON } from '../state.js';
 import { $ } from '../util.js';
 import { el, fileURL } from './dom.js';
 import { makeField } from './fields/index.js';
 import { initFrames, mountFrame, pushLive, sendThemes, stopMedia } from './frames.js';
-import { PN, flush, hooks, mark, onEvent } from './store.js';
+import { PN, flush, hooks, mark } from './store.js';
 import { submitPanel } from './submit.js';
 import { watchTheme } from './theme.js';
 
@@ -15,8 +14,12 @@ const COLUMN = matchMedia('(min-width: 1180px)');
 /** 电脑版够宽时，面板是对话右边并排的一栏（对话和面板同时看得见） */
 export const isColumn = () => isDesk() && COLUMN.matches;
 export const inPanel = () => document.documentElement.classList.contains('inpl');
+/** 电脑版右栏被用户收起来了（按会话记在本机 localStorage；不影响服务器上的面板，也不影响别的设备） */
+const COLKEY = 'pnlcol';
+const collapsedIds = () => lsJSON(COLKEY, []);
+const isCollapsed = () => collapsedIds().includes(PN.sid);
 /** 现在用户看得见面板吗 */
-const seen = () => !!PN.apps.size && (isColumn() || inPanel());
+const seen = () => !!PN.apps.size && (isColumn() ? !isCollapsed() : inPanel());
 const cur = () => PN.apps.get(PN.cur) || null;
 const root = document.documentElement;
 
@@ -30,10 +33,19 @@ const available = () => !!S.cur && capsOf(S.cur.b).panels && PN.apps.size > 0;
 export function refreshVisible() {
   const on = available();
   root.classList.toggle('hasp', on);
+  root.classList.toggle('pcol', on && isColumn() && isCollapsed());
   $('#pnl').hidden = !on;
   $('#pbtn').hidden = !on;
   if (!on && inPanel()) setInPanel(false);
   if (on && !cur()) usePanel([...PN.apps.keys()][0]);
+}
+/** 收起 / 展开电脑版右栏（只动本机的显示，面板数据留在服务器上；删除只给 AI 的 close_panel） */
+export function setCollapsed(v) {
+  const ids = new Set(collapsedIds());
+  if (v) ids.add(PN.sid); else ids.delete(PN.sid);
+  try { localStorage.setItem(COLKEY, JSON.stringify([...ids].slice(-100))); } catch { /* 存不了就算了 */ }
+  $('#pbtn').classList.remove('dot');
+  refreshVisible();
 }
 export function setInPanel(a) {
   root.classList.toggle('inpl', a);
@@ -207,7 +219,7 @@ hooks.synced = () => {
 
 // ---------- 启动 ----------
 export function initView() {
-  $('#pbtn').onclick = () => setInPanel(!inPanel());
+  $('#pbtn').onclick = () => { if (isColumn()) setCollapsed(false); else setInPanel(!inPanel()); };
   $('#pgo').onclick = () => {
     const a = cur();
     if (!a || a.state.sent) return;
@@ -218,11 +230,10 @@ export function initView() {
     if (left(a).length) { const n = a.items.indexOf(it); return go([...a.items.slice(n + 1), ...a.items].find((i) => !a.state.done[i.id]).id); }
     strip(); submit(a);
   };
-  $('#pclose').onclick = async () => {
-    const a = cur();
-    if (!a) return;
-    const j = await api('/api/panel/close', { id: PN.sid, panel: a.id });
-    if (j.ok) onEvent({ k: 'pclose', id: a.id });
+  // 右上角的 × 只是「收起」：手机回到对话，电脑把右栏收成角落按钮；面板数据还在，再点按钮就能展开。删除只由 AI 的 close_panel 做
+  $('#pclose').onclick = () => {
+    if (!cur()) return;
+    if (isColumn()) setCollapsed(true); else setInPanel(false);
   };
   const body = $('#pbody');
   body.addEventListener('pointerdown', () => { held = true; });

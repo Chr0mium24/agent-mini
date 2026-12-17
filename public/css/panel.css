@@ -1,5 +1,6 @@
 /* AI 的临时应用（面板）：手机上是整页覆盖（角落一个小按钮在对话和它之间切换），电脑够宽时是对话右边并排的一栏。
-   html.hasp = 这个会话有面板；html.inpl = 手机上现在在看面板。正文里的普通标签样式在 panel-kit.css（HTML 面板的 iframe 也用它）。 */
+   html.hasp = 这个会话有面板；html.inpl = 手机上现在在看面板；html.pcol = 电脑版右栏被用户收起来了（右上角按钮再展开）。
+   正文里的普通标签样式在 panel-kit.css（HTML 面板的 iframe 也用它）。 */
 :root{--pw:clamp(360px,38vw,560px)}
 .pnl{--accbg:color-mix(in srgb,var(--acc) 12%,transparent);--wave:var(--mute);--ok:#3f7d58;--flag:rgba(243,217,139,.4)}
 @media (prefers-color-scheme:dark){.pnl{--ok:#7dbb95;--flag:rgba(138,109,31,.4)}}
@@ -9,9 +10,11 @@ html.inpl .pnl{transform:none;visibility:visible;transition-delay:0s}
 html.desk .pnl{left:var(--side);border-left:1px solid var(--line)}
 @media (min-width:1180px){
   html.desk .pnl{left:auto;width:var(--pw);transform:none;visibility:visible;transition:none}
-  html.desk.hasp #chat{margin-right:var(--pw)}
+  html.desk.hasp:not(.pcol) #chat{margin-right:var(--pw)}
   html.desk .pbtn{display:none}
-  html.desk.hasp #chat .bar{padding-right:10px}
+  html.desk.hasp.pcol .pbtn{display:flex}
+  html.desk.hasp.pcol .pnl{display:none}
+  html.desk.hasp:not(.pcol) #chat .bar{padding-right:10px}
   html.desk .pbar{padding-right:12px}
 }
 html.hasp #chat .bar{padding-right:58px}
