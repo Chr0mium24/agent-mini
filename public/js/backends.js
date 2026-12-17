@@ -4,12 +4,10 @@
 import { EFFORTS, S, lsJSON } from './state.js';
 
 // 后端图标：官方图标（Claude 星芒 / OpenAI / pi，都是 public/ 下的文件）。没有登记的后端用名字的首字母
-// mix = 混合模式时左上角那个虚线空位
 const ICONS = {
   claude: '<img src="/icon-spark.png" alt="" draggable="false">',
   codex: '<img src="/icon-openai.svg" alt="" draggable="false">',
   pi: '<img class="piic" src="/icon-pi.svg" alt="" draggable="false">',
-  mix: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="3.2 3.4" opacity=".5"/></svg>',
 };
 const letter = (name) => {
   const c = String(name || '?').trim().charAt(0).toUpperCase() || '?';

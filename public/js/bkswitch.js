@@ -19,7 +19,7 @@ let settleT = 0;
 function settle() {
   clearTimeout(settleT); settleT = 0;
   setFace(faceOf(S.turns + 1), nextBk());
-  $('#bkBtn').setAttribute('aria-label', S.mix ? '退出混合模式' : '切换到 ' + bkName(nextBk()));
+  $('#bkBtn').setAttribute('aria-label', S.mix ? '切换到 ' + bkName(nextBk()) + '（长按 1.5 秒退出混合）' : '切换到 ' + bkName(nextBk()));
 }
 // 图标每次都往同一个方向翻半圈（像翻硬币），不来回摆
 function setTurn(n, instant) {
@@ -62,7 +62,6 @@ export function setBk(b, keepCur) {
   renderRing();
 }
 function switchBk(to) {
-  if (S.mix) return;
   if (S.vtDone && !S.swapping) return;   // 页面过渡中再点不理；切换动画放到一半再点 = 掐掉它、马上切到下一个
   if (S.swapT) { try { S.swapT.skipTransition(); } catch {} }
   const nb = typeof to === 'string' && hasBk(to) ? to : nextBk();
@@ -140,12 +139,6 @@ function fanClose(id) {
   const hide = () => { if (!FAN.open) { el.hidden = true; el.innerHTML = ''; } };
   if (id) {
     hide();
-    if (S.mix) {   // 混合模式里选后端：先退出混合再切
-      S.mix = false; exitSeq++; saveMix(false);
-      brandMix(false);
-      if (id !== S.bk) switchBk(id); else if (S.list) renderList();
-      return;
-    }
     if (id !== S.bk) switchBk(id);
     return;
   }
@@ -154,40 +147,6 @@ function fanClose(id) {
   for (const x of el.querySelectorAll('.fi')) last = anim(x, [{ transform: 'none', opacity: 1 }, { transform: 'scale(.4)', opacity: 0 }], { duration: 120, easing: 'ease-in' });
   if (last) last.finished.then(hide, hide); else hide();
   setTimeout(hide, 170);   // 动画被取消 / 没跑时也保证收起来
-}
-
-// ---------- 左上角图标：普通（硬币）/ 混合模式（虚线空位） ----------
-function brandMix(on) {
-  const br = $('#bkBtn'), mx = $('#bkMix');
-  if (on) {
-    if (mx.dataset.on !== '1') {
-      mx.dataset.on = '1';
-      mx.innerHTML = iconHTML('mix');
-      if (!RM) {
-        // 旧图标在按钮上缩小消失，虚线空位转着长出来
-        const vis = faceOf(S.turns);
-        const ghost = document.createElement('span');
-        ghost.className = 'mxghost'; ghost.dataset.b = vis.dataset.b || '';
-        ghost.innerHTML = vis.innerHTML;
-        br.appendChild(ghost);
-        const g = anim(ghost, [{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(.15)', opacity: 0 }], { duration: 90, easing: 'ease-in', fill: 'forwards' });
-        const rm = () => ghost.remove();
-        if (g) g.finished.then(rm, rm); else rm();
-        anim(mx, [{ transform: 'scale(.15) rotate(-90deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 150, delay: 30, easing: 'cubic-bezier(.25,1.3,.45,1)', fill: 'backwards' });
-      }
-    }
-    br.classList.add('mix');
-    settle();
-  } else {
-    if (mx.dataset.on !== '1' && !br.classList.contains('mix')) return;
-    delete mx.dataset.on;
-    br.classList.remove('mix');
-    if (!RM) {
-      const bc = $('.bc', br), rot = S.turns * 180;
-      anim(bc, [{ transform: `rotateY(${rot}deg) scale(.25)`, opacity: 0 }, { transform: `rotateY(${rot}deg)`, opacity: 1 }], { duration: 150, easing: 'cubic-bezier(.25,1.3,.45,1)' });
-    }
-    settle();
-  }
 }
 
 // ---------- 混合模式：按住 1.5 秒，图标飞到各自会话前面，全部后端的会话混在一个列表 ----------
@@ -243,13 +202,12 @@ function enterMixed() {
   if (!S.list) loadList();
   const src = fanSources();   // 源要在收起扇形之前量
   if (FAN.open) { FAN.open = false; const el = $('#fan'); el.hidden = true; el.innerHTML = ''; $('#bkBtn').classList.remove('fanon'); }
-  S.mix = true; saveMix(true);
+  S.mix = true; saveMix(true); settle();
   exitSeq++;
   renderList();
   const box = $('#groups'); box.scrollTop = 0;
   const rows = [...box.querySelectorAll('.it.mixc')];
   for (const r of rows) { const b = r.querySelector('.bic'); if (b) b.classList.add('hide'); }
-  brandMix(true);
   const show = (b) => { if (b) b.classList.remove('hide'); };
   if (RM) { for (const r of rows) show(r.querySelector('.bic')); buzz(12); return; }
   flightSeq++; $('#flight').innerHTML = '';
@@ -269,10 +227,9 @@ function enterMixed() {
 }
 function exitMixed() {
   if (!S.mix) return;
-  S.mix = false; saveMix(false);
+  S.mix = false; saveMix(false); settle();
   if (FAN.open) { FAN.open = false; const el = $('#fan'); el.hidden = true; el.innerHTML = ''; $('#bkBtn').classList.remove('fanon'); }
   const seq = ++exitSeq;
-  brandMix(false);   // 左上角赶紧换回当前后端的图标，不等图标都飞回来
   const rows = [...$('#groups').querySelectorAll('.it.mixc')];
   const hasFly = rows.some((r) => r.querySelector('.bic svg,.bic img'));
   if (RM || !hasFly) { renderList(); return; }
@@ -303,13 +260,8 @@ export function initBkSwitch() {
   if (S.bk) setFace(faceOf(0), S.bk);
   showBk(true);
   applyTheme();
-  // 刷新后还留在混合模式：按钮直接显示虚线空位，列表由 renderList 画成混合的
-  if (S.mix && S.backends.length >= 2) {
-    const mx = $('#bkMix');
-    mx.dataset.on = '1'; mx.innerHTML = iconHTML('mix');
-    btn.classList.add('mix');
-    settle();
-  } else if (S.mix) { S.mix = false; saveMix(false); }
+  // 刷新后还留在混合模式：只把状态清对（图标仍是当前后端的，短按照样切后端）
+  if (S.mix && S.backends.length < 2) { S.mix = false; saveMix(false); }
 
   // 手势：短按 = 下一个；长按 120ms = 扇形拖选（3 个后端都有才行）；按住 1.5 秒 = 混合模式
   let G = null, lastPtrUp = 0;
@@ -324,7 +276,7 @@ export function initBkSwitch() {
     G = { pid: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false, open: false, t: 0, t3: 0, done: false };
     try { btn.setPointerCapture(e.pointerId); } catch {}
     btn.classList.add('press');
-    if (S.backends.length === 3) {
+    if (S.backends.length === 3 && !S.mix) {
       G.t = setTimeout(() => {
         if (!G || S.backends.length !== 3) return;
         G.t = 0; btn.classList.remove('press');
@@ -359,7 +311,7 @@ export function initBkSwitch() {
     }
     const tap = !cancelled && !g.moved;
     endG();
-    if (tap) { if (S.mix) exitMixed(); else switchBk(); }
+    if (tap) switchBk();
   };
   window.addEventListener('pointerup', (e) => finish(e, false));
   window.addEventListener('pointercancel', (e) => finish(e, true));
@@ -368,7 +320,7 @@ export function initBkSwitch() {
   // 键盘回车 / 空格：没有指针手势时才算（指针手势结束后的合成 click 不算）
   btn.addEventListener('click', () => {
     if (performance.now() - lastPtrUp < 700) return;
-    if (S.mix) exitMixed(); else switchBk();
+    switchBk();
   });
   // 系统明暗换了：顶栏颜色跟着当前配色重取
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncThemeColor);
