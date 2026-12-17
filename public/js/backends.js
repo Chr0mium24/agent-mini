@@ -1,23 +1,23 @@
 // 后端表：名字、图标、能力、模型。页面里按后端名字做的区别只允许出现在这个文件的图标表（和 css/themes.css）里；
-// 其余地方一律看 caps（quota / compact / ultra）或这里的函数。
+// 其余地方一律看 caps（quota / compact / ultra / panels）或这里的函数。
 // 表来自 index.html 里的 BOOT.backends（首帧就有），/api/sessions 回来时再更新 models / def。
 import { EFFORTS, S, lsJSON } from './state.js';
 
-// 三个自己画的中性字形（24×24，跟着文字色）。没有登记的后端用名字的首字母
-const GLYPHS = {
-  claude: '<path d="M5.5 4.5h13a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-6.2l-4 3.5v-3.5H5.5a3 3 0 0 1-3-3v-7a3 3 0 0 1 3-3z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><circle cx="8.5" cy="11" r="1.2" fill="currentColor"/><circle cx="12" cy="11" r="1.2" fill="currentColor"/><circle cx="15.5" cy="11" r="1.2" fill="currentColor"/>',
-  codex: '<rect x="2.5" y="4.5" width="19" height="15" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M7 9.5l3 2.5-3 2.5M12.5 15h4.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
-  pi: '<path d="M4 7h16M9 7v11M15.2 7v8.5a2.5 2.5 0 0 0 2.5 2.5H19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
+// 后端图标：官方图标（Claude 星芒 / OpenAI / pi，都是 public/ 下的文件）。没有登记的后端用名字的首字母
+const ICONS = {
+  claude: '<img src="/icon-spark.png" alt="" draggable="false">',
+  codex: '<img src="/icon-openai.svg" alt="" draggable="false">',
+  pi: '<img src="/icon-pi.svg" alt="" draggable="false">',
 };
 const letter = (name) => {
   const c = String(name || '?').trim().charAt(0).toUpperCase() || '?';
   const e = c.replace(/[&<>"']/g, '?');
-  return `<circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="1.9"/><text x="12" y="16.2" text-anchor="middle" font-size="12" font-weight="700" fill="currentColor" font-family="-apple-system,'PingFang SC','Helvetica Neue',sans-serif">${e}</text>`;
+  return `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="1.9"/><text x="12" y="16.2" text-anchor="middle" font-size="12" font-weight="700" fill="currentColor" font-family="-apple-system,'PingFang SC','Helvetica Neue',sans-serif">${e}</text></svg>`;
 };
-/** 左上角按钮一面的内容（svg 里面的东西） */
-export const iconSVG = (id) => GLYPHS[id] || letter((bkInfo(id) || {}).name || id);
+/** 后端图标（一段 HTML，放进按钮 / 扇形菜单的容器里） */
+export const iconHTML = (id) => ICONS[id] || letter((bkInfo(id) || {}).name || id);
 
-const NO_CAPS = { quota: false, compact: false, ultra: false };
+const NO_CAPS = { quota: false, compact: false, ultra: false, panels: false };
 export const bkInfo = (id) => S.backends.find((b) => b.id === id) || null;
 export const hasBk = (id) => !!bkInfo(id);
 export const bkName = (id) => (bkInfo(id) || {}).name || id || 'agent-mini';

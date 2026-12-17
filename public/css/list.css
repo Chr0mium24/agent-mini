@@ -6,6 +6,9 @@
 .brand.nt .bc{transition:none}
 .brand:active .bc{scale:.9}
 .brand .bf,.brand .bb{position:absolute;inset:0;width:100%;height:100%;color:var(--ink);backface-visibility:hidden;-webkit-backface-visibility:hidden;-webkit-user-drag:none}
+.brand .bf>*,.brand .bb>*{display:block;width:100%;height:100%;pointer-events:none}
+.brand .bf img,.brand .bb img{object-fit:contain}
+.brand.press .bc{scale:.9}
 .brand .bb{transform:rotateY(180deg)}
 /* 顶栏多了图标：搜索框要能缩（输入框自带约 170px 的最小宽），不然电脑版侧栏里 + 会被挤出去、压住右边标题 */
 .top .search{min-width:0}
