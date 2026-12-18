@@ -273,13 +273,18 @@ describe('codex 跑一轮', () => {
     assert.ok((await a.list(noOwn)).some((x) => x.id === r.id && x.cwd === work));
   });
 
-  it('面板：-c 逐项给 MCP 服务器（HTTP、口令在地址里、工具直接放行）和 developer_instructions；不带 panel 就没有', async () => {
+  it('developer_instructions 一直带客户端说明（含「预览」语法），有面板时追加面板说明；面板的 -c MCP 配置只在有面板时给', async () => {
     const dump = path.join(root, 'dump-panel.json');
     process.env.FAKE_DUMP = dump;
     const { a } = make();
     await run(a, 'no panel');
     const plain = JSON.parse(fs.readFileSync(dump, 'utf8'));
-    assert.ok(!plain.args.some((x: string) => /mcp_servers|developer_instructions/.test(x)));
+    const plainCs = plain.args.flatMap((x: string, i: number) => (plain.args[i - 1] === '-c' ? [x] : []));
+    assert.ok(!plainCs.some((x: string) => x.startsWith('mcp_servers.')));
+    const plainDi = plainCs.find((x: string) => x.startsWith('developer_instructions='))!;
+    const plainSys = JSON.parse(plainDi.slice('developer_instructions='.length));
+    assert.ok(plainSys.includes('预览'), '客户端说明一直在');
+    assert.ok(!plainSys.includes(PANEL.instructions));
     await run(a, 'with panel', { panel: PANEL });
     delete process.env.FAKE_DUMP;
     const d = JSON.parse(fs.readFileSync(dump, 'utf8')) as { args: string[] };
@@ -288,7 +293,8 @@ describe('codex 跑一轮', () => {
     assert.ok(cs.includes('mcp_servers.minipanel.default_tools_approval_mode="approve"'));
     assert.ok(cs.includes('mcp_servers.minipanel.tool_timeout_sec=120'));
     const di = cs.find((x) => x.startsWith('developer_instructions='))!;
-    assert.equal(JSON.parse(di.slice('developer_instructions='.length)), PANEL.instructions, '值是 TOML 能读的字符串：引号、反斜杠、换行都转义了');
+    const sys = JSON.parse(di.slice('developer_instructions='.length));
+    assert.ok(sys.includes('预览') && sys.endsWith(`\n\n${PANEL.instructions}`), '值是 TOML 能读的字符串：引号、反斜杠、换行都转义了');
     assert.ok(cs.includes('sandbox_mode="workspace-write"'), '沙箱设置不被面板改动');
     assert.equal(d.args[d.args.length - 1], '-');
     assert.equal(d.args.indexOf('-C') > d.args.indexOf('exec'), true);

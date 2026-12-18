@@ -363,7 +363,9 @@ describe('claude 跑一轮', () => {
     await run(a, 'no panel');
     const plain = JSON.parse(fs.readFileSync(dump, 'utf8'));
     for (const f of ['--mcp-config', '--allowedTools', '--strict-mcp-config']) assert.ok(!plain.args.includes(f), f);
-    assert.ok(!plain.args[plain.args.indexOf('--append-system-prompt') + 1].includes('面板'));
+    const plainSys = plain.args[plain.args.indexOf('--append-system-prompt') + 1] as string;
+    assert.ok(plainSys.includes('预览'), '客户端说明一直在');
+    assert.ok(!plainSys.includes(PANEL.instructions), '没有面板就不追加面板说明');
     await run(a, 'with panel', { panel: PANEL });
     delete process.env.FAKE_DUMP;
     const d = JSON.parse(fs.readFileSync(dump, 'utf8'));

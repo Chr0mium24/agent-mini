@@ -19,6 +19,7 @@ import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { EFFORTS } from './types.ts';
+import { clientInstructions } from './client.ts';
 import type {
   Adapter, AdapterHost, CreateAdapter, Effort, ImageRef, Item, ModelDef, ModelInfo, OwnedSession, Quota, QuotaWindow,
   ReadOptions, RunEvents, RunHandle, RunRequest, SessionSummary, StatusKey, Transcript,
@@ -26,6 +27,7 @@ import type {
 import type { Obj } from '../lib/jsonl.ts';
 import { UUID, arr, clip, expandHome, findBin, isObj, num, obj, readBuf, spawnJob, statusGate, str, tryJSON } from '../lib/jsonl.ts';
 
+const SYS = clientInstructions();
 const ROLLOUT = /^rollout-.*-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/;
 const SANDBOX = ['read-only', 'workspace-write', 'danger-full-access'];
 const HEAD = 384 * 1024;
@@ -336,11 +338,13 @@ export const createCodex: CreateAdapter = (host: AdapterHost): Adapter => {
     args.push('--json', '--skip-git-repo-check');
     if (model) args.push('-m', model);
     if (effort) args.push('-c', `model_reasoning_effort="${effort}"`);
-    // 面板：-c 逐项给出 MCP 服务器（streamable HTTP，口令在地址里；工具直接放行，exec 里没人能批），说明走 developer_instructions
+    // 前端说明（choices、预览语法、面板叫法）走 developer_instructions；有面板时把面板说明接在后面
+    args.push('-c', `developer_instructions=${tomlStr(req.panel ? `${SYS}\n\n${req.panel.instructions}` : SYS)}`);
+    // 面板：-c 逐项给出 MCP 服务器（streamable HTTP，口令在地址里；工具直接放行，exec 里没人能批）
     if (req.panel) {
-      const { name, url, instructions } = req.panel, k = `mcp_servers.${name}`;
+      const { name, url } = req.panel, k = `mcp_servers.${name}`;
       args.push('-c', `${k}.url=${tomlStr(url)}`, '-c', `${k}.default_tools_approval_mode="approve"`,
-        '-c', `${k}.startup_timeout_sec=15`, '-c', `${k}.tool_timeout_sec=120`, '-c', `developer_instructions=${tomlStr(instructions)}`);
+        '-c', `${k}.startup_timeout_sec=15`, '-c', `${k}.tool_timeout_sec=120`);
     }
     if (sandbox === 'bypass') args.push('--dangerously-bypass-approvals-and-sandbox');
     else args.push('-c', `sandbox_mode="${sandbox}"`, '-c', 'approval_policy="never"');   // exec 非交互，本来就没人批；resume 没有 -s，所以统一用 -c

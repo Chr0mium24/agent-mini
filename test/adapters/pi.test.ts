@@ -260,7 +260,9 @@ describe('pi 跑一轮', () => {
     assert.equal(d.args[d.args.indexOf('--model') + 1], 'demo/alpha');
     assert.equal(d.args[d.args.indexOf('--thinking') + 1], 'high');
     assert.ok(d.args.includes('@' + pic));
-    assert.ok(!d.args.includes('--extension') && !d.args.includes('--append-system-prompt'));   // 没有面板就不带
+    assert.ok(!d.args.includes('--extension'));   // 没有面板就不带扩展
+    const plainSys = d.args[d.args.indexOf('--append-system-prompt') + 1];
+    assert.ok(plainSys.includes('预览'), '客户端说明一直在');
     assert.equal(d.raw, 'say hi');
     assert.equal(d.path.split(':')[0], path.dirname(fake));
     const t = await p.read(r.id!);
@@ -277,7 +279,7 @@ describe('pi 跑一轮', () => {
     const r = await run(p, 'hi', { panel: { name: 'minipanel', url, tools: ['open_panel'], instructions: '面板说明' } });
     delete process.env.FAKE_DUMP;
     const d = JSON.parse(fs.readFileSync(dump, 'utf8'));
-    assert.equal(d.args[d.args.indexOf('--append-system-prompt') + 1], '面板说明');
+    assert.ok(d.args[d.args.indexOf('--append-system-prompt') + 1].endsWith('\n\n面板说明'));   // 客户端说明在前，面板说明接在后面
     const ext = d.args[d.args.indexOf('--extension') + 1];
     assert.ok(ext, '带上了 --extension');
     assert.match(d.exts[0], /pi\.registerMcpServer\("minipanel", \{ url: "http:\/\/127\.0\.0\.1:4567\/mcp\/tok_abcdefghijklmnopqrstuvwxyz", exposure: 'direct'/);

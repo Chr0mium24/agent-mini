@@ -9,6 +9,7 @@ import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { EFFORTS } from './types.ts';
+import { clientInstructions } from './client.ts';
 import type {
   Adapter, AdapterHost, CreateAdapter, Effort, ImageRef, Item, ModelDef, ModelInfo, OwnedSession, PanelAccess, Quota, QuotaWindow, ReadOptions, RunEvents,
   RunHandle, RunRequest, SessionSummary, StatusKey, Transcript,
@@ -34,6 +35,7 @@ function goQuota(j: unknown): Quota | null {
   const fh = goWin(u.rolling), sd = goWin(u.weekly), mo = goWin(u.monthly);
   return fh || sd || mo ? { fh, sd, mo, at: Date.now() } : null;
 }
+const SYS = clientInstructions();
 const FILE = /_([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/;
 const CHUNK = 6 * 1024 * 1024;
 const MAX_ITEMS = 600;
@@ -318,7 +320,7 @@ export const createPi: CreateAdapter = (host: AdapterHost): Adapter => {
     fs.writeFileSync(file, `export default function (pi) {\n  pi.registerMcpServer(${JSON.stringify(panel.name)}, { url: ${JSON.stringify(panel.url)}, `
       + `exposure: 'direct', timeout: 120, description: 'agent-mini 的面板：给用户开的临时小应用' });\n}\n`);
     return {
-      args: ['--append-system-prompt', panel.instructions, '--extension', file],
+      args: ['--extension', file],
       cleanup: () => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* 清不掉就算了 */ } },
     };
   }
@@ -334,11 +336,14 @@ export const createPi: CreateAdapter = (host: AdapterHost): Adapter => {
     if (EFFORTS.includes(req.effort as Effort)) args.push('--thinking', req.effort as string);
     for (const im of req.images) args.push('@' + im.path);
     let cleanPanel = (): void => {};
+    let sys = SYS;
     if (req.panel) {
       const ext = panelExt(req.panel);
       cleanPanel = ext.cleanup;
       args.push(...ext.args);
+      sys += `\n\n${req.panel.instructions}`;
     }
+    args.push('--append-system-prompt', sys);
 
     let err = '', tok = 0, seg = true;
     const status = statusGate((k, d) => on.status(k, d));
