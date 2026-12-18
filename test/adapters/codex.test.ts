@@ -85,6 +85,19 @@ describe('codex 列表', () => {
     assert.equal(got.get(id(1))!.group, undefined);
   });
 
+  it('图片开头的会话：<image> 包裹标签不是文字，标题取真正的文字 / 「图片」', async () => {
+    const cwd = '/home/me/proj';
+    const picWrap = (text?: string) => line('response_item', { type: 'message', role: 'user', content: [
+      { type: 'input_text', text: '<image name=[Image #1] path="/tmp/a.png">' }, { type: 'input_image' }, { type: 'input_text', text: '</image>' },
+      ...(text ? [{ type: 'input_text', text }] : [])] });
+    const { a } = make();
+    session(10, jl(meta(10, cwd), picWrap('看看这张图')));
+    session(11, jl(meta(11, cwd), picWrap()));
+    const got = new Map((await a.list(noOwn)).map((x) => [x.id, x.title]));
+    assert.equal(got.get(id(10)), '看看这张图');
+    assert.equal(got.get(id(11)), '图片');
+  });
+
   it('find / available / caps', async () => {
     const { a } = make();
     assert.ok((await a.find(id(1)))!.endsWith(`-${id(1)}.jsonl`));

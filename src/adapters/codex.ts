@@ -50,16 +50,19 @@ const SERIES = ['astra', 'sol', 'terra', 'luna'];
 // 用户消息：优先用 event_msg/item_completed 的 UserMessage（干净）；老文件没有就用 response_item 的 user 消息，
 // 去掉 <environment_context>、# AGENTS.md instructions 之类的注入块
 interface UserPart { t: string; parts: unknown[]; ev: boolean }
+// Codex 在 response_item 里把图片包成单独的文字块：「<image name=[Image #1] path="…">」、input_image、「</image>」。
+// 这两个标签不是用户说的话，要丢掉；否则图片开头（或带图）的会话标题会带上「</image>」、首页显示成「</image> …」
+const IMG_TAG = /^\s*<\/?image\b[^>]*>\s*$/;
 function userOf(o: Obj): UserPart | null {
   const p = obj(o.payload);
   if (o.type === 'event_msg' && p.type === 'item_completed' && isObj(p.item) && p.item.type === 'UserMessage') {
     const c = arr(p.item.content).map(obj);
-    return { t: c.filter((x) => x.type === 'text').map((x) => str(x.text)).join('\n').trim(), parts: c.filter((x) => x.type !== 'text'), ev: true };
+    return { t: c.filter((x) => x.type === 'text' && !IMG_TAG.test(str(x.text))).map((x) => str(x.text)).join('\n').trim(), parts: c.filter((x) => x.type !== 'text'), ev: true };
   }
   if (o.type === 'response_item' && p.type === 'message' && p.role === 'user') {
     const c = arr(p.content).map(obj);
     const injected = /^\s*(<[a-z_]+[\s>]|# AGENTS\.md instructions)/;
-    const t = c.filter((x) => x.type === 'input_text' && !injected.test(str(x.text))).map((x) => str(x.text)).join('\n').trim();
+    const t = c.filter((x) => x.type === 'input_text' && !injected.test(str(x.text)) && !IMG_TAG.test(str(x.text))).map((x) => str(x.text)).join('\n').trim();
     return { t, parts: c.filter((x) => x.type === 'input_image'), ev: false };
   }
   return null;
